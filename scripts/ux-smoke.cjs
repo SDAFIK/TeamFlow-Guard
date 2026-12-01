@@ -101,7 +101,7 @@ async function mockApi(page, state) {
     if (pathname === `${base}/dependencies/validate` && method==="POST") return json({message:"valid"});
     if (pathname === `${base}/proposals` && method==="POST") {
       if (state.role==="viewer") return json({message:"Read-only access"},403);
-      state.proposals.push({id:"b4187604-f837-4f11-b0bd-575000000001",title:input.title,status:"pending",stale:false,actions:input.actions,base_plan_version:input.base_plan_version,created_at:new Date().toISOString()});
+      state.proposals.push({id:"b4187604-f837-4f11-b0bd-575000000001",title:input.title,explanation:"Simulated dependency proposal; requires human approval.",source:"team",status:"pending",stale:false,actions:input.actions,evidence_ids:[],assumptions:[],risk_id:null,base_plan_version:input.base_plan_version,created_at:new Date().toISOString()});
       return json(state.proposals.at(-1));
     }
     if (pathname === `${base}/members/${OTHER}/role` && method==="PUT") {
@@ -296,6 +296,8 @@ async function run(viewport, role="lead") {
     if(role==="lead"&&state.proposals.length){
       const savedVersion=state.version,savedEdges=JSON.stringify(state.edges);
       await page.locator(".proposal-list").getByRole("button").first().click();
+      await page.getByRole("dialog",{name:"Review recovery proposal"}).waitFor();
+      assert.deepEqual(failures,[],"proposal dialog must render without runtime exceptions");
       await page.getByRole("region",{name:"Current versus proposed plan"}).waitFor();
       await page.getByText("Current plan v"+savedVersion,{exact:true}).waitFor();
       await page.getByText("Dependency change is a proposal only.",{exact:false}).waitFor();
