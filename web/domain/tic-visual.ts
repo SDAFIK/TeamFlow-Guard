@@ -8,7 +8,7 @@ export type VisualTask={
  evidence:{id:string;reason:string;affected_task_ids:string[]}[];
  summary:string[];
 };
-export type VisualReport={plan_version:number;as_of:string;critical_effort_path:string[];critical_effort_hours:number;tasks:VisualTask[]};
+export type VisualReport={plan_version:number;as_of:string;critical_effort_path:string[];critical_effort_hours:number|undefined;tasks:VisualTask[]};
 export type VisualRow={task:VisualTask;directEvidence:number;waitingOn:number;critical:boolean;deadlineEffortWarning:boolean;reasonTags:string[]};
 export function ticVisualRows(report:VisualReport):VisualRow[]{
  const indexed=report.tasks.map(task=>{
