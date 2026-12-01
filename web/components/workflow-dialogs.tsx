@@ -1,4 +1,5 @@
 "use client";
+import RecoveryComparison from "./recovery-comparison";
 import { useState } from "react";
 import {
   ArrowRight,
@@ -479,6 +480,7 @@ export function ProposalDialog({
           approving.
         </div>
       )}
+      <RecoveryComparison proposal={proposal} data={data}/>
       <div className="diff-table">
         <div className="diff-header">
           <span>PROPOSED CHANGE</span>
