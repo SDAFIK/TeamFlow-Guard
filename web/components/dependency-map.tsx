@@ -15,10 +15,11 @@ import {
   type Edge,
   type Connection,
 } from "@xyflow/react";
-import { GitBranch, ArrowUpRight, Maximize2, RotateCcw, ArrowRight, ArrowDown, Link2 } from "lucide-react";
+import { GitBranch, ArrowUpRight, Maximize2, RotateCcw, ArrowRight, ArrowDown, Link2, Focus, ShieldAlert, Layers3, Network } from "lucide-react";
 import type { Graph, Risk, Task, Person } from "@/lib/api";
 import { downstream, validateGraph } from "@/domain/graph";
 import { layoutDependencyGraph } from "@/domain/graph-layout";
+import {diagramFocus, type DiagramLens} from "@/domain/graph-presentation";
 import { Badge, statusLabels } from "./ui";
 import "@xyflow/react/dist/style.css";
 
@@ -29,9 +30,9 @@ function TaskCard({ id,data }: NodeProps<TaskNode>) {
   return (
     <div className={`graph-task ${data.flag} ${data.risky ? "has-risk" : ""} ${data.dimmed?"dimmed":""}`}>
       <Handle type="target" position={data.vertical?Position.Top:Position.Left} isConnectable={data.connectable} />
-      <small>{data.task.key}</small>
+      <div className="graph-v4-card-head"><small>{data.task.key}</small><span className="graph-v4-task-type" aria-hidden="true">{data.risky?"● Attention":data.flag==="selected"?"● Focus":"Task"}</span></div>
       <strong>{data.task.title}</strong>
-      <span className="graph-owner">{data.owner} · {data.task.estimate_hours}h</span>
+      <span className="graph-owner">{data.owner} · {data.task.estimate_hours}h estimated</span>
       <Badge value={data.flag === "risk" ? "at risk" : data.task.status} />
       <Handle type="source" position={data.vertical?Position.Bottom:Position.Right} isConnectable={data.connectable} />
     </div>
@@ -60,6 +61,7 @@ export default function DependencyMap({
   onConnectProposal?: (source:string,target:string)=>void;
 }) {
   const [vertical,setVertical]=useState(false);
+  const [lens,setLens]=useState<DiagramLens>("all");
 
   const [linkMode,setLinkMode]=useState(false);
   const [linkSource,setLinkSource]=useState<string>("");
@@ -70,9 +72,11 @@ export default function DependencyMap({
   useEffect(()=>{const timer=window.setTimeout(()=>{if(window.matchMedia("(max-width: 680px)").matches)setVertical(true);},0);return()=>window.clearTimeout(timer);},[]);
   useEffect(()=>{const timer=window.setTimeout(()=>void flow.current?.fitView({padding:.16,maxZoom:1.15,duration:prefersReducedMotion()?0:350}),100);return()=>window.clearTimeout(timer);},[vertical]);
   const selected=graph.nodes.find(t=>t.id===graph.selected_task_id);
+  const activeRiskTasks = new Set(risks.filter(r=>r.active&&!r.stale_evidence).map(r=>r.evidence.task_id).filter(id=>graph.nodes.some(t=>t.id===id)));
+  const riskCount = activeRiskTasks.size;
   const fit=()=>void flow.current?.fitView({padding:.16,maxZoom:1.15,duration:prefersReducedMotion()?0:350});
   const reset=()=>{setPositions({});requestAnimationFrame(fit);};
-  const clearSelection=()=>{onSelect("");fit();};
+  const clearSelection=()=>{onSelect("");setLens("all");fit();};
   const focus=(id:string)=>{onSelect(id);if(id)void flow.current?.fitView({nodes:[{id}],padding:.3,maxZoom:1.15,duration:prefersReducedMotion()?0:350});};
   const changeDirection=()=>{setVertical(v=>!v);setPositions({});};
   const connect=(c:Pick<Connection,"source"|"target">)=>{if(!c.source||!c.target||!onConnectProposal)return;try{if(graph.edges.some(e=>e.predecessor_id===c.source&&e.successor_id===c.target))throw Error("This dependency already exists.");if(graph.nodes.find(t=>t.id===c.target)?.status==="done")throw Error("Completed tasks cannot receive a new dependency.");validateGraph(graph.nodes.map(t=>t.id),[...graph.edges,{predecessor_id:c.source,successor_id:c.target}]);setLinkError("");setLinkMode(false);setLinkSource("");onConnectProposal(c.source,c.target);}catch(e){setLinkError((e as Error).message);}};
@@ -84,6 +88,7 @@ export default function DependencyMap({
     if(!layout.invalid)for(const id of riskIds)for(const affected of downstreamIds(graph,id))propagated.add(affected);
     const upstream = new Set(graph.upstream_ids);
     const downstream = new Set(graph.downstream_ids);
+    const focused = diagramFocus(graph.nodes.map(t=>t.id),graph.edges,[...riskIds],graph.selected_task_id,lens);
     const nodes: TaskNode[] = graph.nodes.map((task) => {
       return {
         id: task.id,
@@ -92,7 +97,7 @@ export default function DependencyMap({
         data: {
           task, vertical, connectable:expanded&&linkMode&&Boolean(onConnectProposal),
           owner: members.find(m=>m.id===task.owner_id)?.name??"Unassigned",
-          dimmed: Boolean(graph.selected_task_id&&graph.selected_task_id!==task.id&&!upstream.has(task.id)&&!downstream.has(task.id)&&!riskIds.has(task.id)),
+          dimmed: !focused.has(task.id) || (lens==="all"&&Boolean(graph.selected_task_id&&graph.selected_task_id!==task.id&&!upstream.has(task.id)&&!downstream.has(task.id)&&!riskIds.has(task.id))),
           risky: riskIds.has(task.id),
           flag: graph.selected_task_id === task.id ? "selected"
             : downstream.has(task.id) ? "affected"
@@ -122,11 +127,11 @@ export default function DependencyMap({
       style: {
         stroke: color,
         strokeWidth: onImpactPath || onPrerequisitePath || riskPath ? 3 : 2,
-        opacity: graph.selected_task_id && !onImpactPath && !onPrerequisitePath ? 0.48 : 1,
+        opacity: !focused.has(edge.predecessor_id)||!focused.has(edge.successor_id) ? .16 : graph.selected_task_id && lens==="all" && !onImpactPath && !onPrerequisitePath ? 0.48 : 1,
       },
     }; });
     return { nodes, edges, invalid: layout.invalid };
-  }, [graph, risks, positions, members, expanded,vertical,linkMode,onConnectProposal]);
+  }, [graph, risks, positions, members, expanded,vertical,linkMode,onConnectProposal,lens]);
   return (
     <section className={`panel graph-panel graph-v3 ${expanded ? "expanded" : ""}`}>
       <div className="panel-head">
@@ -145,6 +150,19 @@ export default function DependencyMap({
           </button>
         )}
       </div>
+      {graph.nodes.length>0&&<div className="graph-v4-overview" aria-label="Dependency diagram overview">
+        <div className="graph-v4-metrics">
+          <div><Network size={17} aria-hidden="true"/><strong>{graph.nodes.length}</strong><span>Tasks mapped</span></div>
+          <div><GitBranch size={17} aria-hidden="true"/><strong>{graph.edges.length}</strong><span>Dependencies</span></div>
+          <div className={riskCount?"graph-v4-alert":""}><ShieldAlert size={17} aria-hidden="true"/><strong>{riskCount}</strong><span>Active risk sources</span></div>
+        </div>
+        <div className="graph-v4-lenses" role="group" aria-label="Dependency diagram focus">
+          <button type="button" className={lens==="all"?"graph-v4-active":""} aria-pressed={lens==="all"} onClick={()=>setLens("all")}><Layers3 size={15}/> Full map</button>
+          <button type="button" className={lens==="risks"?"graph-v4-active":""} aria-pressed={lens==="risks"} disabled={!riskCount} onClick={()=>setLens("risks")}><ShieldAlert size={15}/> Risk paths</button>
+          <button type="button" className={lens==="chain"?"graph-v4-active":""} aria-pressed={lens==="chain"} disabled={!graph.selected_task_id} onClick={()=>setLens("chain")}><Focus size={15}/> Selected chain</button>
+        </div>
+        <p className="graph-v4-explainer">{lens==="risks"?"Risk sources and their downstream tasks are emphasized. Other tasks remain visible for context.":lens==="chain"&&graph.selected_task_id?"The selected task, its prerequisites and its downstream dependents are emphasized.":"Select a task to trace its prerequisites and downstream impact. Risk colours indicate active evidence, not predictions."}</p>
+      </div>}
       {graph.nodes.length === 0 ? (
         <div className="graph-empty"><GitBranch size={30}/><h3>No tasks to connect yet</h3><p>Add your first task. The dependency map will show saved tasks and their connections.</p></div>
       ) : <>{expanded&&<div className="graph-tools"><label>Find a task<select aria-label="Find dependency task" value={graph.selected_task_id??""} onChange={e=>focus(e.target.value)}><option value="">All tasks</option>{graph.nodes.map(t=><option key={t.id} value={t.id}>{t.key} · {t.title}</option>)}</select></label><button className="secondary" onClick={changeDirection}>{vertical?<ArrowRight size={16}/>:<ArrowDown size={16}/>} {vertical?"Horizontal":"Vertical"}</button>{onConnectProposal&&<button className="secondary" aria-pressed={linkMode} onClick={()=>{setLinkMode(v=>!v);setLinkSource("");setLinkError("");}}><Link2 size={16}/> {linkMode?"Cancel linking":"Connect tasks"}</button>}<button className="secondary" onClick={fit}><Maximize2 size={15}/> Fit all</button><button className="secondary" onClick={reset}><RotateCcw size={15}/> Reset layout</button></div>}<div className="graph-legend" aria-label="Map legend">
@@ -171,7 +189,7 @@ export default function DependencyMap({
           onInit={initFlow}
           onNodeDrag={(_,node)=>setPositions(prev=>({...prev,[node.id]:node.position}))}
           onNodeDragStop={(_,node)=>setPositions(prev=>({...prev,[node.id]:node.position}))}
-          onPaneClick={()=>onSelect("")}
+          onPaneClick={()=>{onSelect("");if(lens==="chain")setLens("all");}}
           onNodeClick={(_, node) => {if(linkMode){if(!linkSource){setLinkSource(node.id);setLinkError("");}else connect({source:linkSource,target:node.id});return;}onSelect(node.id);}}
           onNodeDoubleClick={(_,node)=>{if(!linkMode)focus(node.id);}}
           nodesFocusable
