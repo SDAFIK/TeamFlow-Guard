@@ -5,7 +5,7 @@ import {compareRecovery} from "@/domain/recovery-comparison";
 import "./recovery-comparison.css";
 const labels={owner_id:"Owner",reviewer_id:"Reviewer",priority:"Priority",position:"Sequence",due_at:"Deadline",dependency:"Prerequisite"};
 export default function RecoveryComparison({proposal,data}:{proposal:Proposal;data:Overview}){
- const result=compareRecovery(data.tasks,[],proposal.actions,proposal.base_plan_version,data.plan_version);
+ const result=compareRecovery(data.tasks,null,proposal.actions,proposal.base_plan_version,data.plan_version);
  // Dependency links are not part of Overview's task snapshot. Do not claim graph validation.
  const render=(field:typeof proposal.actions[number]["field"],v:string|number|null)=>{
   if(v===null)return "Not assigned";
@@ -25,7 +25,7 @@ export default function RecoveryComparison({proposal,data}:{proposal:Proposal;da
    <div className="recovery-compare-beforeafter"><div><small>PROPOSAL BEFORE</small><span>{render(item.field,item.before)}</span></div><ArrowRight size={18} aria-hidden="true"/><div><small>PROPOSED AFTER</small><strong>{render(item.field,item.after)}</strong></div></div>
    {item.matchesCurrent===false&&item.field!=="dependency"&&<p className="recovery-compare-warning">The current saved value differs from the proposal's before-value.</p>}
    {item.duplicate&&<p className="recovery-compare-warning">Multiple changes target this same task field.</p>}
-   {item.matchesCurrent===null&&<p className="recovery-compare-warning">Task was not found in the current snapshot.</p>}
+   {item.matchesCurrent===null&&item.field!=="dependency"&&<p className="recovery-compare-warning">Task was not found in the current snapshot.</p>}
    {item.field==="dependency"&&<p className="recovery-compare-hint">Dependency change is a proposal only. Existing edges and cycles are checked by the server at approval.</p>}
   </li>)}</ol>
   <p className="recovery-compare-footer">Read-only visual comparison. No forecast of saved time, no task modification and no automatic approval.</p>
