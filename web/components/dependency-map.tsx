@@ -21,6 +21,7 @@ import { downstream, validateGraph } from "@/domain/graph";
 import { layoutDependencyGraph } from "@/domain/graph-layout";
 import {diagramFocus, type DiagramLens} from "@/domain/graph-presentation";
 import { Badge, statusLabels } from "./ui";
+import RiskImpactVisualizer from "./risk-impact-visualizer";
 import "@xyflow/react/dist/style.css";
 
 type TaskNode = Node<{ task: Task; flag: string; risky: boolean; owner: string; dimmed: boolean; vertical:boolean; connectable:boolean }, "task">;
@@ -214,6 +215,7 @@ export default function DependencyMap({
             : graph.edges.length === 0 ? "No links yet — propose a dependency to begin" : "Select any task to explore"}
         </span>
       </div>
+      {expanded&&<RiskImpactVisualizer graph={graph} risks={risks} onSelect={focus}/>}
       {expanded&&selected&&<div className="graph-inspector" aria-label="Selected task impact"><div className="graph-inspector-head"><div><span className="section-kicker">SELECTED TASK</span><h3>{selected.key} · {selected.title}</h3><p>{members.find(m=>m.id===selected.owner_id)?.name??"Unassigned"} · {statusLabels[selected.status]??selected.status}</p></div>{onOpenTask&&<button className="secondary" onClick={()=>onOpenTask(selected.id)}>Open task <ArrowUpRight size={16}/></button>}<button className="text-link" onClick={clearSelection}>Clear selection</button></div><div className="graph-impact-columns">{[{title:"Prerequisites",ids:graph.upstream_ids},{title:"Downstream impact",ids:graph.downstream_ids}].map(group=><div key={group.title}><h3>{group.title} · {group.ids.length}</h3>{group.ids.length?group.ids.map(id=>{const task=graph.nodes.find(t=>t.id===id);return task&&<button key={id} onClick={()=>focus(id)}>{task.key} · {task.title}</button>;}):<p>No linked tasks in this direction.</p>}</div>)}</div><p className="field-help">Dragging changes only your temporary visual arrangement, not approved dependencies. Use Propose dependency to change the plan.</p></div>}
       <details className="graph-alternative" open={expanded ? true : undefined}>
         <summary>Task list and impact details</summary>
