@@ -23,7 +23,7 @@ export default function RecoveryComparison({proposal,data}:{proposal:Proposal;da
   <ol>{result.items.map((item)=><li key={item.index}>
    <div className="recovery-compare-item-head"><strong>{item.taskLabel}</strong><span>{item.field==="dependency"?<GitBranch size={15}/>:<Users size={15}/>} {labels[item.field]}</span></div>
    <div className="recovery-compare-beforeafter"><div><small>PROPOSAL BEFORE</small><span>{render(item.field,item.before)}</span></div><ArrowRight size={18} aria-hidden="true"/><div><small>PROPOSED AFTER</small><strong>{render(item.field,item.after)}</strong></div></div>
-   {item.matchesCurrent===false&&item.field!=="dependency"&&<p className="recovery-compare-warning">The current saved value differs from the proposal's before-value.</p>}
+   {item.matchesCurrent===false&&item.field!=="dependency"&&<p className="recovery-compare-warning">The current saved value differs from the proposal&apos;s before-value.</p>}
    {item.duplicate&&<p className="recovery-compare-warning">Multiple changes target this same task field.</p>}
    {item.matchesCurrent===null&&item.field!=="dependency"&&<p className="recovery-compare-warning">Task was not found in the current snapshot.</p>}
    {item.field==="dependency"&&<p className="recovery-compare-hint">Dependency change is a proposal only. Existing edges and cycles are checked by the server at approval.</p>}
