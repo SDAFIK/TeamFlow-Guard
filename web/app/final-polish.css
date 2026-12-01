@@ -668,3 +668,58 @@ dialog .field-grid { gap: 18px; }
 @media (prefers-reduced-motion: reduce) {
   .skip-to-content { transition: none !important; }
 }
+
+
+/* Dependency Map V4 / Stage 1 — editorial hierarchy + premium hybrid glass controls.
+   Presentation-only; graph semantics, cycle validation and approval are unchanged. */
+.graph-v3.graph-panel {overflow:hidden;border:1px solid #4b718091;background:linear-gradient(150deg,#102536,#0b1d2c)}
+.graph-v3 .panel-head {border-bottom:1px solid #55727d44}
+.graph-v4-overview {display:grid;gap:13px;padding:17px 20px 15px;border-bottom:1px solid #4e78804f;background:radial-gradient(ellipse at 8% -80%,#43d9cb18,transparent 58%),linear-gradient(110deg,#10293a,#111e32)}
+.graph-v4-metrics {display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
+.graph-v4-metrics>div {display:grid;grid-template-columns:24px auto;column-gap:8px;row-gap:2px;align-items:center;min-width:0;padding:12px 13px;border:1px solid #7893a340;border-radius:11px;background:#c8edfa07}
+.graph-v4-metrics svg {grid-row:span 2;color:#8cdbdf}
+.graph-v4-metrics strong {font-size:20px;line-height:1.1;letter-spacing:-.03em;font-variant-numeric:tabular-nums;color:#effaff}
+.graph-v4-metrics span {font-size:11px;color:#b8ccd6;overflow-wrap:anywhere}
+.graph-v4-metrics .graph-v4-alert {border-color:#ed9b8b66;background:#f5918020}
+.graph-v4-metrics .graph-v4-alert svg {color:#ffac9a}
+.graph-v4-lenses {display:flex;flex-wrap:wrap;gap:7px;align-items:center}
+.graph-v4-lenses button {display:inline-flex;align-items:center;justify-content:center;gap:7px;min-height:38px;padding:8px 13px;border:1px solid #6584956b;border-radius:999px;color:#bfdae6;background:#ffffff06;font-size:12px;line-height:1.2;font-weight:650;cursor:pointer;transition:background .16s,border-color .16s,transform .16s}
+.graph-v4-lenses button:hover:not(:disabled) {border-color:#7fe7d5;background:#85e5d514;transform:translateY(-1px)}
+.graph-v4-lenses button.graph-v4-active {background:#50d8c323;border-color:#70e7d3;color:#dcfff9}
+.graph-v4-lenses button:disabled {opacity:.45;cursor:not-allowed}
+.graph-v4-lenses button:focus-visible {outline:2px solid #d3fcf7;outline-offset:3px}
+.graph-v4-explainer {font-size:12px;line-height:1.55;color:#b7d0dc;margin:0;max-width:790px}
+.graph-v3 .graph-legend {gap:9px 14px;border-top:0;border-bottom:1px solid #345263;background:#0e2232e8}
+.graph-v3 .graph-canvas {background-color:#0b1d2b;background-image:linear-gradient(0deg,#0c213244,#0c213244),radial-gradient(ellipse at 10% 5%,#32b4a00f,transparent 62%)}
+.graph-v3 .graph-task {position:relative;display:flex;flex-direction:column;gap:9px;width:232px;min-height:131px;padding:16px 17px;background:#142d3e;border:1px solid #718c9c;box-shadow:none;border-radius:10px;transition:background .18s,border-color .18s,opacity .18s}
+.graph-v3 .graph-task:hover {transform:none;border-color:#a4d6e0;background:#1a394a}
+.graph-v3 .graph-task .graph-v4-card-head {display:flex;align-items:center;justify-content:space-between;gap:9px}
+.graph-v3 .graph-task .graph-v4-card-head>small {font-size:10px;color:#a9c4d5;letter-spacing:.08em;font-weight:800}
+.graph-v3 .graph-task .graph-v4-task-type {font-size:10px;white-space:nowrap;color:#b3c8d2;letter-spacing:.015em}
+.graph-v3 .graph-task.has-risk .graph-v4-task-type {color:#ffabb1}
+.graph-v3 .graph-task.selected .graph-v4-task-type {color:#7ce6c9}
+.graph-v3 .graph-task>strong {font-size:14px;line-height:1.35;color:#f3f9ff;letter-spacing:-.015em;font-weight:750}
+.graph-v3 .graph-task .graph-owner {font-size:11px;color:#b8cedb}
+.graph-v3 .graph-task .status {margin-top:auto;align-self:flex-start}
+.graph-v3 .graph-task.risk {background:#362b39;border-color:#e58c9b}
+.graph-v3 .graph-task.selected {background:#183f42;border:2px solid #62e6cd;box-shadow:0 0 0 3px #4cd9bf26}
+.graph-v3 .graph-task.upstream {background:#1d3247;border-color:#85b4f7}
+.graph-v3 .graph-task.affected {background:#33332f;border-color:#e2b982}
+.graph-v3 .graph-task.propagated {background:#302d3a;border-color:#ca9baa}
+.graph-v3 .graph-task.dimmed {opacity:.28}
+.graph-v3 .react-flow__edge-path {stroke-linecap:round}
+.graph-v3 .graph-minimap {background:#0c2434eb!important;border:1px solid #6e8791;border-radius:8px}
+@media(max-width:690px) {
+  .graph-v4-overview{padding:13px 12px}
+  .graph-v4-metrics{gap:6px}
+  .graph-v4-metrics>div{grid-template-columns:1fr;padding:9px 8px;gap:3px}
+  .graph-v4-metrics svg{grid-row:auto;width:15px;height:15px}
+  .graph-v4-metrics strong{font-size:18px}
+  .graph-v4-metrics span{font-size:10px}
+  .graph-v4-lenses button{flex:1 1 auto;padding:8px 10px;font-size:11px}
+  .graph-v4-explainer{font-size:11px}
+}
+@media(prefers-reduced-motion:reduce) {
+  .graph-v4-lenses button,.graph-v3 .graph-task{transition:none!important}
+  .graph-v4-lenses button:hover:not(:disabled){transform:none}
+}
