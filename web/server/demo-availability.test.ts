@@ -1,0 +1,34 @@
+import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { GET } from "@/app/api/auth/demo-availability/route";
+
+beforeEach(() => {
+  vi.stubEnv("TEAMFLOW_BACKEND", "supabase");
+  vi.stubEnv("TEAMFLOW_PUBLIC_DEMO_ENABLED", "true");
+  vi.stubEnv("NEXT_PUBLIC_SUPABASE_URL", "https://preview.example");
+  vi.stubEnv("NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY", "test-publishable");
+});
+afterEach(() => { vi.unstubAllGlobals(); vi.unstubAllEnvs(); });
+
+it.each([
+  [true, false, true],
+  [false, false, false],
+  [true, true, false],
+])("checks provider anonymous=%s and signup disabled=%s", async (anonymous, disabled, available) => {
+  vi.stubGlobal("fetch", vi.fn().mockResolvedValue(Response.json({
+    external: { anonymous_users: anonymous }, disable_signup: disabled,
+  })));
+  expect(await (await GET()).json()).toEqual({ available });
+});
+
+it("keeps guest entry unavailable on a provider outage", async () => {
+  vi.stubGlobal("fetch", vi.fn().mockRejectedValue(new Error("provider unavailable")));
+  expect(await (await GET()).json()).toEqual({ available: false });
+});
+
+it("skips the provider when the deployment disables guest access", async () => {
+  const fetch = vi.fn();
+  vi.stubGlobal("fetch", fetch);
+  vi.stubEnv("TEAMFLOW_PUBLIC_DEMO_ENABLED", "false");
+  expect(await (await GET()).json()).toEqual({ available: false });
+  expect(fetch).not.toHaveBeenCalled();
+});

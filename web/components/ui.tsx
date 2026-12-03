@@ -16,7 +16,7 @@ export function Brand() {
         <Image className="brand-logo-image" src="/teamflow-brand-icon.svg" alt="" width={34} height={42} unoptimized />
       </span>
       <span>
-        TeamFlow<span className="brand-guard">Guard</span>
+        TeamFlow <span className="brand-guard">Guard</span>
       </span>
     </div>
   );
@@ -29,7 +29,7 @@ export function Badge({ value }: { value: string }) {
     </span>
   );
 }
-export function Busy({ text = "Working…" }: { text?: string }) {
+export function Busy({ text = "Workingâ€¦" }: { text?: string }) {
   return (
     <span className="busy-label" role="status">
       <LoaderCircle size={16} className="spin" />

@@ -215,3 +215,11 @@ Vercel serves the React 19 / Next.js 16 application. Its route handlers use Supa
 ### Verification
 
 Baseline web npm ci, lint, standalone typecheck, 240 unit tests and production build completed. After the change, lint, standalone typecheck, 241 unit tests and production build passed. A fresh loopback PostgreSQL instance passed 70 legacy tests (one warning), 105 Supabase SQL checks, and the TIC learning script. Simulated API Playwright flows passed for lead at 1440, 768 and 390 px and viewer at 390 px with no detected overflow or page errors. Panel screenshots contain fictional test data. Formal accessibility and performance measurements remain open. GitHub MCP returned no workflow runs on the baseline squash SHA. PR #55's head passed TeamFlow validation and authenticated local workspace acceptance.
+
+## Preview and accessibility follow-up, 3 December 2026
+
+PR #56 uses a branch-scoped Vercel preview configuration for the isolated TeamFlow Guard Preview Supabase project. Its public demo flag is enabled. Anonymous sign-in still requires a preview Auth dashboard change. Preview has no confirmed accounts or viewer memberships. The login now checks deployment configuration and the provider's anonymous sign-in setting before displaying guest actions. Sign-in remains accessible when the provider is unavailable.
+
+The mobile risk panel uses 13px supporting text and 14px descriptions at the default browser font size. The home link now matches its visible brand name. The dependency map loads on demand. The web lockfile upgrades cross-spawn to 7.1.2, minimatch to 11.0.10 and ws to 8.23.1.
+
+Verified locally with a clean npm ci, zero findings in both full and production web dependency audits, 246 passing web tests, lint, typecheck, production build and all four simulated Playwright flows at 1440, 768 and 390px. An axe scan of the risk panel returned zero WCAG 2 A/AA and 2.1 AA violations in the tested states. A final mobile Lighthouse login run on localhost scored 99 performance and 100 accessibility, with 1.1s LCP and zero CLS. These are lab measurements for the tested screen.
