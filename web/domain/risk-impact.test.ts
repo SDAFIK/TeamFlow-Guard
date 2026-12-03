@@ -10,6 +10,13 @@ describe("risk impact presentation",()=>{
   expect(rows[0].paths.c).toEqual(["a","b","c"]);
   expect(impactSummary(rows)).toEqual({sources:1,fresh:1,stale:0,uniqueAffected:2});
  });
+ it("reports missing references separately from known unfinished exposure",()=>{
+  const [row] = impactRows(tasks, edges, [risk({affected_task_ids:["a","b","d","missing","missing"]})]);
+  expect(row.missingTasks).toBe(1);
+  expect(row.reportedCount).toBe(1);
+  expect(impactSummary([row]).uniqueAffected).toBe(1);
+  expect(row.paths).toEqual({b:["a","b"]});
+ });
  it("keeps stale signals visible but clearly separated",()=>{
   const rows=impactRows(tasks,edges,[risk({stale_evidence:true})]);
   expect(rows[0].stale).toBe(true);expect(impactSummary(rows).fresh).toBe(0);

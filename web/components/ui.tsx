@@ -16,7 +16,7 @@ export function Brand() {
         <Image className="brand-logo-image" src="/teamflow-brand-icon.svg" alt="" width={34} height={42} unoptimized />
       </span>
       <span>
-        TeamFlow<span className="brand-guard">Guard</span>
+        TeamFlow <span className="brand-guard">Guard</span>
       </span>
     </div>
   );

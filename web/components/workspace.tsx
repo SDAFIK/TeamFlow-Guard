@@ -61,7 +61,7 @@ import { WorkspaceSetup } from './workspace-management';
 import { WorkspaceSettings } from './workspace-settings';
 import { ArchivedWorkspaces, type LifecycleOperation } from './workspace-lifecycle';
 import { WorkspaceActivity } from "./workspace-activity";
-import DependencyMap from "./dependency-map";
+import dynamic from "next/dynamic";
 import { Brand, Badge, Busy, Empty, Modal, statusLabels } from "./ui";
 import {
   TaskDialog,
@@ -70,6 +70,10 @@ import {
   DependencyDialog,
   AvailabilityForm,
 } from "./workflow-dialogs";
+
+const DependencyMap = dynamic(() => import("./dependency-map"), {
+  loading: () => <p role="status">Loading dependency map…</p>,
+});
 
 type View =
   | "overview"

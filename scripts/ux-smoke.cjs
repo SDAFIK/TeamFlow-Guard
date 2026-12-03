@@ -185,6 +185,7 @@ async function run(viewport, role="lead") {
     assert.match(reportCsv,/APP-101/,"export contains source task key");
     assert.match(reportCsv,/SAVED WORKSPACE/,"export labels saved workspace data");
     assert.match(reportCsv,/Example downstream impact/,"export contains rule-based explanation");
+    const missingTargetRisk = {...state.risks[0], affected_task_ids:["missing-task"]};
     state.risks=[];
     await page.reload({waitUntil:"networkidle"});
     await page.getByRole("region",{name:"Risk protection overview"}).waitFor();
@@ -211,6 +212,15 @@ async function run(viewport, role="lead") {
     const savedEdgesBeforeVisual=JSON.stringify(state.edges);
     await page.getByRole("button",{name:"Risk paths",exact:true}).isDisabled().then(disabled=>assert.equal(disabled,true,"no active risk source must disable focus lens"));
     assert.equal(JSON.stringify(state.edges),savedEdgesBeforeVisual,"read-only risk map must not update saved edges");
+    state.risks = [missingTargetRisk];
+    await page.reload({waitUntil:"networkidle"});
+    const impact = page.getByRole("region",{name:"Risk impact visualizer"});
+    await impact.getByText(/1 downstream task missing from the current graph/).waitFor();
+    assert.equal(await impact.getByRole("button").count(),0,"a missing task has no action");
+    fs.mkdirSync("evidence",{recursive:true});
+    await impact.screenshot({path:path.join("evidence",`impact-missing-${label}.png`)});
+    state.risks = [];
+    await page.reload({waitUntil:"networkidle"});
     const taskSelect=page.getByRole("combobox",{name:"Find dependency task"});
     await taskSelect.selectOption(state.tasks[0].id);
     await page.getByRole("button",{name:"Open task",exact:true}).waitFor();

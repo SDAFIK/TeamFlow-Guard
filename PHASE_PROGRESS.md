@@ -195,3 +195,31 @@ Credential maintenance: user requested an owner demo password change; Supabase s
 - No hosted Supabase data, Gemini model, GitHub branch, Vercel deployment or other remote service was modified.
 
 Next: manually review the new layouts at 1440px/390px and run a fresh-workspace scenario on an isolated development project, then continue the broader UX and provider reliability gates in `docs/PRODUCT_UX_RELEASE_PLAN.md`.
+
+## Release audit and risk impact correction, 3 December 2026
+
+Fetched main and the READY production deployment both identify abf33f67 (PR #55). The original migration checkout had 33 changed or untracked paths and local main was 276 commits behind. Work continued in an isolated worktree. The earlier implementation and verification entries in this file and PHASE_00_REVIEW.md are historical.
+
+Vercel serves the React 19 / Next.js 16 application. Its route handlers use Supabase Auth, membership checks and PostgreSQL RLS. Gemini can propose changes for human review. The retained FastAPI service has separate regression coverage.
+
+### Release gaps and design review
+
+- **Preview acceptance.** Preview and production are separate healthy Supabase projects. Preview has RLS on 10 of 10 public tables. All 12 checked-in migration names appear, with new application timestamps in the migration ledger. Verify version reconciliation before the next migration. The preview Auth settings endpoint reports anonymous_users=false. New-guest acceptance requires enabled anonymous sign-in, the application demo flag, preview backend configuration and the personal-demo RPC. Hosted guest, lead and viewer journeys remain unverified.
+- **Dependency audit.** npm ci reported two high findings and one critical across all packages. npm audit --omit=dev reported a high finding for ws. Review the lockfile separately before release.
+- **Landing and login.** Guest entry promises immediate access while availability depends on deployment configuration. Present a configuration-aware entry state and keep sign-in reachable when guest access is disabled.
+- **Navigation and diagrams.** Keep keyboard focus visible when opening the mobile drawer and returning from a selected task. Add a keyboard-only round trip to the responsive smoke suite. Dependency Map V4 already exposes a task selector and an empty risk-path state.
+- **Risk Impact Visualizer.** Missing task references previously disappeared before the empty-state check. The panel now identifies incomplete graph coverage, omits missing IDs and offers actions only for available tasks.
+- **Recovery Comparison.** The before-value warning identifies a mismatch. Show the current saved value beside the proposal where available to make the difference inspectable.
+- **TIC Visual Intelligence.** The effort path is labeled as an estimate. Add a concise result count to the filter announcement so users can understand a filter change without rereading the full list.
+
+### Verification
+
+Baseline web npm ci, lint, standalone typecheck, 240 unit tests and production build completed. After the change, lint, standalone typecheck, 241 unit tests and production build passed. A fresh loopback PostgreSQL instance passed 70 legacy tests (one warning), 105 Supabase SQL checks, and the TIC learning script. Simulated API Playwright flows passed for lead at 1440, 768 and 390 px and viewer at 390 px with no detected overflow or page errors. Panel screenshots contain fictional test data. Formal accessibility and performance measurements remain open. GitHub MCP returned no workflow runs on the baseline squash SHA. PR #55's head passed TeamFlow validation and authenticated local workspace acceptance.
+
+## Preview and accessibility follow-up, 3 December 2026
+
+PR #56 uses a branch-scoped Vercel preview configuration for the isolated TeamFlow Guard Preview Supabase project. Its public demo flag is enabled. Anonymous sign-in still requires a preview Auth dashboard change. Preview has no confirmed accounts or viewer memberships. The login now checks deployment configuration and the provider's anonymous sign-in setting before displaying guest actions. Sign-in remains accessible when the provider is unavailable.
+
+The mobile risk panel uses 13px supporting text and 14px descriptions at the default browser font size. The home link now matches its visible brand name. The dependency map loads on demand. The web lockfile upgrades cross-spawn to 7.1.2, minimatch to 11.0.10 and ws to 8.23.1.
+
+Verified locally with a clean npm ci, zero findings in both full and production web dependency audits, 246 passing web tests, lint, typecheck, production build and all four simulated Playwright flows at 1440, 768 and 390px. An axe scan of the risk panel returned zero WCAG 2 A/AA and 2.1 AA violations in the tested states. A final mobile Lighthouse login run on localhost scored 99 performance and 100 accessibility, with 1.1s LCP and zero CLS. These are lab measurements for the tested screen.
