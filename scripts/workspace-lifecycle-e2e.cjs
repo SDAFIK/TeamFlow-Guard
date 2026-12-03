@@ -253,7 +253,7 @@ async function shot(page,name){
   for(const width of [1440,768,390,320]){
     await publicPage.setViewportSize({width,height:900});
     await publicPage.goto(BASE+"/login");
-    await publicPage.getByRole("heading",{name:"Build with clarity. Recover with confidence."}).waitFor();
+    await publicPage.getByRole("heading",{level:1,name:/See what.s blocked\.?\s*Decide what.s next\./}).waitFor();
     await publicPage.getByLabel("Email address").waitFor();
     assert.equal(await publicPage.evaluate(()=>document.documentElement.scrollWidth>window.innerWidth+1),false,"login overflow "+width);
     await shot(publicPage,"stage3-"+width+"-login.png");
