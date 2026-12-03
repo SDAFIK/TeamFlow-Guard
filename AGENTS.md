@@ -1,5 +1,7 @@
 # TeamFlow Guard working agreement
 
+Production runs the 9 November migration architecture described below. The FastAPI, OpenAI, Render and Neon instructions describe the retained legacy stack.
+
 Read README.md, PHASE_PROGRESS.md and PHASE_00_REVIEW.md before changes. Preserve user work. On 8 November 2026 the user approved continuing the next phases, improving the logo/UI/motion, and free hosting only. Render Free + Neon Free is the prepared deployment target. Do not enable paid plans, resources or automatic upgrades.
 
 Frontend is Next.js/TypeScript in web; API is FastAPI/Pydantic in api; database is PostgreSQL. Use generated OpenAPI TypeScript contracts. Keep runtime membership checks server-side. No AI may mutate an approved plan. Do not implement fake counts or disguise fixture data as live evidence.
