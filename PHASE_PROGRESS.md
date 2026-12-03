@@ -223,3 +223,9 @@ PR #56 uses a branch-scoped Vercel preview configuration for the isolated TeamFl
 The mobile risk panel uses 13px supporting text and 14px descriptions at the default browser font size. The home link now matches its visible brand name. The dependency map loads on demand. The web lockfile upgrades cross-spawn to 7.1.2, minimatch to 11.0.10 and ws to 8.23.1.
 
 Verified locally with a clean npm ci, zero findings in both full and production web dependency audits, 246 passing web tests, lint, typecheck, production build and all four simulated Playwright flows at 1440, 768 and 390px. An axe scan of the risk panel returned zero WCAG 2 A/AA and 2.1 AA violations in the tested states. A final mobile Lighthouse login run on localhost scored 99 performance and 100 accessibility, with 1.1s LCP and zero CLS. These are lab measurements for the tested screen.
+
+## Landing motion and graph navigation, 3 December 2026
+
+Simplified guest entry to one primary action, kept sign-in visible on mobile, and replaced the scanner with a single staggered reveal of the illustrative workflow. Graph selection keeps the camera stationary when the task fits inside the canvas. Offscreen selections and explicit fit controls retain reduced-motion support.
+
+246 unit tests, lint, typecheck and production build passed. Browser checks covered sign-in navigation, a single demo CTA, overflow and both motion preferences at 1440, 768 and 390px. Simulated workspace lead and viewer smoke flows passed. Screenshots use simulated guest availability. No hosted authentication or production deployment was exercised for this change.

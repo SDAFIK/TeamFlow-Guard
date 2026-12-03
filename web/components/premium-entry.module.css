@@ -115,3 +115,25 @@
     margin: 0;
   }
 }
+
+.topnav .signInLink {
+  margin-inline-start: auto;
+  padding: 10px 16px;
+  border: 1px solid #607782;
+  border-radius: 10px;
+  white-space: nowrap;
+}
+.signInLink:focus-visible, .guestButton:focus-visible {
+  outline: 3px solid #94f6df;
+  outline-offset: 3px;
+}
+.story::before { animation: none; }
+@media (prefers-reduced-motion: no-preference) {
+  .panel .node { animation: workflowStep 240ms ease-out backwards; }
+  .panel .impact { animation-delay: 140ms; }
+  .panel .decision { animation-delay: 280ms; }
+}
+@keyframes workflowStep {
+  from { opacity: .6; transform: translateY(6px); }
+  to { opacity: 1; transform: translateY(0); }
+}

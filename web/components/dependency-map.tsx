@@ -68,6 +68,7 @@ export default function DependencyMap({
   const [linkSource,setLinkSource]=useState<string>("");
   const [linkError,setLinkError]=useState("");
   const [positions,setPositions]=useState<Record<string,{x:number;y:number}>>({});
+  const canvas = useRef<HTMLDivElement>(null);
   const flow=useRef<ReactFlowInstance<TaskNode>|null>(null);
   const initFlow=(instance:ReactFlowInstance<TaskNode>)=>{flow.current=instance;};
   useEffect(()=>{const timer=window.setTimeout(()=>{if(window.matchMedia("(max-width: 680px)").matches)setVertical(true);},0);return()=>window.clearTimeout(timer);},[]);
@@ -78,7 +79,18 @@ export default function DependencyMap({
   const fit=()=>void flow.current?.fitView({padding:.16,maxZoom:1.15,duration:prefersReducedMotion()?0:350});
   const reset=()=>{setPositions({});requestAnimationFrame(fit);};
   const clearSelection=()=>{onSelect("");setLens("all");fit();};
-  const focus=(id:string)=>{onSelect(id);if(id)void flow.current?.fitView({nodes:[{id}],padding:.3,maxZoom:1.15,duration:prefersReducedMotion()?0:350});};
+  const focus = (id: string) => {
+    onSelect(id);
+    const instance = flow.current;
+    const viewport = canvas.current?.getBoundingClientRect();
+    if (!id || !instance || !viewport) return;
+    const bounds = instance.getNodesBounds([id]);
+    const start = instance.flowToScreenPosition(bounds);
+    const end = instance.flowToScreenPosition({x: bounds.x + bounds.width, y: bounds.y + bounds.height});
+    if (start.x >= viewport.left && start.y >= viewport.top &&
+        end.x <= viewport.right && end.y <= viewport.bottom) return;
+    void instance.fitView({nodes: [{id}], padding: .3, maxZoom: 1.15, duration: prefersReducedMotion() ? 0 : 250});
+  };
   const changeDirection=()=>{setVertical(v=>!v);setPositions({});};
   const connect=(c:Pick<Connection,"source"|"target">)=>{if(!c.source||!c.target||!onConnectProposal)return;try{if(graph.edges.some(e=>e.predecessor_id===c.source&&e.successor_id===c.target))throw Error("This dependency already exists.");if(graph.nodes.find(t=>t.id===c.target)?.status==="done")throw Error("Completed tasks cannot receive a new dependency.");validateGraph(graph.nodes.map(t=>t.id),[...graph.edges,{predecessor_id:c.source,successor_id:c.target}]);setLinkError("");setLinkMode(false);setLinkSource("");onConnectProposal(c.source,c.target);}catch(e){setLinkError((e as Error).message);}};
   const { nodes, edges, invalid } = useMemo(() => {
@@ -175,7 +187,7 @@ export default function DependencyMap({
       {linkMode&&<p className="graph-link-hint">Choose the predecessor and then the dependent task, or drag between their connection handles. A connection creates a proposal, never an immediate plan change.</p>}{linkError&&<p role="alert" className="error">{linkError}</p>}
       {linkMode&&<div className="graph-link-picker"><label>Connection predecessor<select aria-label="Connection predecessor" value={linkSource} onChange={e=>{setLinkSource(e.target.value);setLinkError("");}}><option value="">Choose predecessor</option>{graph.nodes.map(t=><option key={t.id} value={t.id}>{t.key} · {t.title}</option>)}</select></label><label>Connection dependent<select aria-label="Connection dependent" value="" disabled={!linkSource} onChange={e=>{if(e.target.value)connect({source:linkSource,target:e.target.value});}}><option value="">Choose dependent</option>{graph.nodes.filter(t=>t.id!==linkSource&&t.status!=="done").map(t=><option key={t.id} value={t.id}>{t.key} · {t.title}</option>)}</select></label></div>}
       {invalid && <p role="alert" className="error">Some saved links are invalid or cyclic. The map is showing a safe fallback layout; ask a manager to review dependencies.</p>}
-      <div className="graph-canvas">
+      <div ref={canvas} className="graph-canvas">
         <ReactFlow
           nodes={nodes}
           edges={edges}
