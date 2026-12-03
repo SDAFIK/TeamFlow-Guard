@@ -346,7 +346,7 @@ export default function Workspace({ initialRiskId, initialProposalId, confirmati
     let created=false;
     try{
       const base="/projects/"+data.project.id;
-      const task=await api<Task>(base+"/tasks",{method:"POST",body:JSON.stringify({key:"AI-"+crypto.randomUUID().slice(0,8).toUpperCase(),title:"AI rehearsal Â· CI failure",description:"Fictional rehearsal task. Compare rule-based recovery and Gemini before approval.",owner_id:user.id,estimate_hours:8,due_at:new Date(Date.now()+48*3600000).toISOString(),base_plan_version:data.plan_version})});
+      const task=await api<Task>(base+"/tasks",{method:"POST",body:JSON.stringify({key:"AI-"+crypto.randomUUID().slice(0,8).toUpperCase(),title:"AI rehearsal · CI failure",description:"Fictional rehearsal task. Compare rule-based recovery and Gemini before approval.",owner_id:user.id,estimate_hours:8,due_at:new Date(Date.now()+48*3600000).toISOString(),base_plan_version:data.plan_version})});
       created=true;
       const updated=await api<Risk[]>(base+"/demo-events",{method:"POST",body:JSON.stringify({kind:"ci_failure",task_id:task.id,event_key:crypto.randomUUID()})});
       await refresh();const signal=updated.find(r=>r.active&&r.evidence.kind==="ci_failure"&&r.evidence.task_id===task.id);
@@ -494,7 +494,7 @@ export default function Workspace({ initialRiskId, initialProposalId, confirmati
           {workspacePicker&&<div className="workspace-picker-list" id="workspace-picker-list" role="group" aria-label="Available workspaces">
             <span className="section-kicker">YOUR WORKSPACES</span>
             {projects.map(p=><button key={p.id} className={p.id===data?.project.id?"current-workspace":""} onClick={()=>switchWorkspace(p.id)} disabled={busy}><span className="workspace-emblem mini">{p.name[0]}</span><span><strong>{p.name}</strong><small>{p.role}</small></span>{p.id===data?.project.id&&<Check size={15}/>}</button>)}
-            <div className="workspace-picker-actions">{!user.guest&&<><button onClick={()=>openWorkspaceSetup("create")}><Plus size={15}/> Create workspace</button><button onClick={()=>openWorkspaceSetup("join")}><LogIn size={15}/> Join workspace</button></>}<button disabled={personalDemoBusy} onClick={()=>void openPersonalDemo()}><Play size={15}/> {personalDemoBusy?"Opening demoâ€¦":"Open personal demo"}</button>{archivedProjects.length>0&&<button onClick={()=>{setWorkspacePicker(false);setMenu(false);setArchivedOpen(true);}}>Archived workspaces ({archivedProjects.length})</button>}</div>
+            <div className="workspace-picker-actions">{!user.guest&&<><button onClick={()=>openWorkspaceSetup("create")}><Plus size={15}/> Create workspace</button><button onClick={()=>openWorkspaceSetup("join")}><LogIn size={15}/> Join workspace</button></>}<button disabled={personalDemoBusy} onClick={()=>void openPersonalDemo()}><Play size={15}/> {personalDemoBusy?"Opening demo…":"Open personal demo"}</button>{archivedProjects.length>0&&<button onClick={()=>{setWorkspacePicker(false);setMenu(false);setArchivedOpen(true);}}>Archived workspaces ({archivedProjects.length})</button>}</div>
           </div>}
         </div>
         <span className="nav-label">WORKSPACE</span>
@@ -587,7 +587,7 @@ export default function Workspace({ initialRiskId, initialProposalId, confirmati
           <div className="topbar-right">
             <span className="environment" title={syncWarning?"Last refresh failed":syncTime?`Synced ${new Date(syncTime).toLocaleTimeString()}`:"Workspace sync"}>
               <i />
-              {user.guest?"Guest Â· 2h session":data?.is_demo ? "Labeled demo" : "Saved workspace"}
+              {user.guest?"Guest · 2h session":data?.is_demo ? "Labeled demo" : "Saved workspace"}
             </span>
             {data && data.members.length > 0 && <button type="button" className="avatar-stack team-avatar-action" aria-label={`View team capacity (${data.members.length} members)`} onClick={()=>navigate("team")}>
               {data?.members.slice(0, 3).map((m, i) => (
@@ -632,7 +632,7 @@ export default function Workspace({ initialRiskId, initialProposalId, confirmati
                 <button className="primary" disabled={busy} onClick={refresh}>Retry workspace</button>
               </section>
             ) : (
-              <>{!user.guest&&<EmptyWorkspaceWelcome onCreate={()=>openWorkspaceSetup('create')} onJoin={()=>openWorkspaceSetup('join')} />}<section className="panel settings-panel"><h2>Try a complete software release</h2><p>Explore a private demo with six people, ten tasks, connected dependencies and fictional risk evidence. Your real projects stay separate.</p><button className="primary" disabled={personalDemoBusy} onClick={()=>void openPersonalDemo()}><Play size={16}/>{personalDemoBusy?"Opening demoâ€¦":"Open personal demo"}</button></section>{archivedProjects.length>0&&<section className="panel settings-panel"><h2>Archived workspaces</h2><p>You can restore an archived workspace instead of creating a new one.</p><button className="secondary" onClick={()=>setArchivedOpen(true)}>Manage archived workspaces</button></section>}</>
+              <>{!user.guest&&<EmptyWorkspaceWelcome onCreate={()=>openWorkspaceSetup('create')} onJoin={()=>openWorkspaceSetup('join')} />}<section className="panel settings-panel"><h2>Try a complete software release</h2><p>Explore a private demo with six people, ten tasks, connected dependencies and fictional risk evidence. Your real projects stay separate.</p><button className="primary" disabled={personalDemoBusy} onClick={()=>void openPersonalDemo()}><Play size={16}/>{personalDemoBusy?"Opening demo…":"Open personal demo"}</button></section>{archivedProjects.length>0&&<section className="panel settings-panel"><h2>Archived workspaces</h2><p>You can restore an archived workspace instead of creating a new one.</p><button className="secondary" onClick={()=>setArchivedOpen(true)}>Manage archived workspaces</button></section>}</>
             )
           ) : (
             <>
@@ -677,23 +677,23 @@ export default function Workspace({ initialRiskId, initialProposalId, confirmati
               {data.personal_demo&&!showProductGuide&&<button className="text-link product-guide-reopen" onClick={()=>setShowProductGuide(true)}>Show interactive guide</button>}
               <div className="view-content" key={view}>
                 {receipt&&receipt.workspace===data.project.id&&<section className="panel recovery-receipt" aria-label="Recovery decision recorded">
-                  <JourneySteps current={3}/><h2>{receipt.decision==='approve'?'Approved plan saved':'Proposal rejected â€” plan unchanged'}</h2><p>{receipt.title}</p><p>The decision is recorded in your workspace history. {receipt.decision==='approve'?'Check the updated task assignments and follow up on the source signal.':'No proposed changes were applied.'}</p>
+                  <JourneySteps current={3}/><h2>{receipt.decision==='approve'?'Approved plan saved':'Proposal rejected — plan unchanged'}</h2><p>{receipt.title}</p><p>The decision is recorded in your workspace history. {receipt.decision==='approve'?'Check the updated task assignments and follow up on the source signal.':'No proposed changes were applied.'}</p>
                   <div className="dialog-actions"><button className="primary" onClick={()=>{setReceipt(null);navigate('tasks');}}>View current plan</button><button className="secondary" onClick={()=>{setReceipt(null);navigate('audit');}}>View decision history</button><button className="text-link" onClick={()=>setReceipt(null)}>Dismiss receipt</button></div>
                 </section>}
                 {view === "intelligence" && <IntelligenceCenter key={data.project.id} workspace={data.project.id} onRisk={id=>setRiskId(id)} isDemo={Boolean(data.is_demo)} canRehearse={lead} aiConfigured={Boolean(integrations.ai_configured)} onRisks={()=>navigate("risks")} onDemo={()=>void openPersonalDemo()} onFreshDemo={freshAIRehearsal} demoBusy={demoBusy}/>}
                 {view === "overview" && (
                   <>
-                    <DashboardHero demoAction={data.is_demo&&lead?"Replay demo scenario":personalDemoBusy?"Opening demoâ€¦":"Open personal demo"} onDemo={()=>{if(data.is_demo&&lead){setDemo(true);return;}void openPersonalDemo();}} onGithub={()=>data.personal_demo?navigate("risks"):openConnections("github")} githubLinked={Boolean(integrations.github_repository)} personalDemo={data.personal_demo}/>
+                    <DashboardHero demoAction={data.is_demo&&lead?"Replay demo scenario":personalDemoBusy?"Opening demo…":"Open personal demo"} onDemo={()=>{if(data.is_demo&&lead){setDemo(true);return;}void openPersonalDemo();}} onGithub={()=>data.personal_demo?navigate("risks"):openConnections("github")} githubLinked={Boolean(integrations.github_repository)} personalDemo={data.personal_demo}/>
                     <section className="stats premium-stats" aria-label="Delivery statistics">
                       {[
                         {label:"Delivery risks",value:activeRisks.length,icon:TriangleAlert,note:activeRisks.length?"Active evidence signals":"No active risk signals",color:"red",target:"risks"},
                         {label:"Approval queue",value:pending.length,icon:Inbox,note:`${ready.length} ready for review`,color:"amber",target:"decisions"},
-                        {label:"Active tasks",value:data.tasks.filter(t=>t.status!=="done").length,icon:CheckCheck,note:`${data.counts.blocked} blocked Â· ${data.counts.in_progress} in progress`,color:"teal",target:"tasks"},
-                        {label:"Team capacity",value:`${data.members.reduce((sum,m)=>sum+m.available_hours,0)}h`,icon:Users,note:`${data.members.length} teammates Â· shared hours`,color:"blue",target:"team"},
+                        {label:"Active tasks",value:data.tasks.filter(t=>t.status!=="done").length,icon:CheckCheck,note:`${data.counts.blocked} blocked · ${data.counts.in_progress} in progress`,color:"teal",target:"tasks"},
+                        {label:"Team capacity",value:`${data.members.reduce((sum,m)=>sum+m.available_hours,0)}h`,icon:Users,note:`${data.members.length} teammates · shared hours`,color:"blue",target:"team"},
                       ].map(metric=><button key={metric.label} className={`stat ${metric.color}`} onClick={()=>navigate(metric.target as View)}><div><span>{metric.label}</span><metric.icon size={19}/></div><strong>{metric.value}</strong><small>{metric.note}<ArrowUpRight size={14}/></small><span className="metric-signal" aria-hidden="true"/></button>)}
                     </section>
                     <section className="connection-launchpad" aria-label="Workspace connection shortcuts">
-                      <button onClick={()=>openConnections("team")}><span className="connection-icon"><Users size={23}/></span><span><strong>{data.personal_demo?"Explore fictional team":"Connect your team"}</strong><small>{data.members.length} {data.members.length===1?"member":"members"} Â· {data.personal_demo?"Private demo":"Invite by email"}</small></span><ArrowUpRight size={18}/></button>
+                      <button onClick={()=>openConnections("team")}><span className="connection-icon"><Users size={23}/></span><span><strong>{data.personal_demo?"Explore fictional team":"Connect your team"}</strong><small>{data.members.length} {data.members.length===1?"member":"members"} · {data.personal_demo?"Private demo":"Invite by email"}</small></span><ArrowUpRight size={18}/></button>
                       <button onClick={()=>data.personal_demo?navigate("risks"):openConnections("github")}><span className="connection-icon"><Github size={23}/></span><span><strong>{data.personal_demo?"Fictional GitHub evidence":integrations.github_repository?"GitHub repository":"Connect GitHub project"}</strong><small>{data.personal_demo?"Explore seeded CI and review signals":integrations.github_repository??"Link your code and see CI activity"}</small></span><ArrowUpRight size={18}/></button>
                       {data.is_demo&&<button onClick={()=>setDemo(true)} disabled={!lead}><span className="connection-icon"><Play size={23}/></span><span><strong>Guided demo</strong><small>{lead?"Replay a sample with your team":"Ask a workspace lead to replay"}</small></span><ArrowUpRight size={18}/></button>}
                     </section>
@@ -732,7 +732,7 @@ export default function Workspace({ initialRiskId, initialProposalId, confirmati
                             </div>
                             <ul className="status-mix-legend" aria-label="Task breakdown">
                               {Object.entries(statusLabels).map(([status, label]) => (
-                                <li key={status}><span className={`dot ${status}`} aria-hidden="true" />{label} Â· {data.counts[status] ?? 0}</li>
+                                <li key={status}><span className={`dot ${status}`} aria-hidden="true" />{label} · {data.counts[status] ?? 0}</li>
                               ))}
                             </ul>
                           </div>
@@ -827,8 +827,8 @@ export default function Workspace({ initialRiskId, initialProposalId, confirmati
                                   <strong>{p.title}</strong>
                                   <small>
                                     {p.stale
-                                      ? "Plan changed Â· needs regeneration"
-                                      : `${p.actions.length} proposed changes Â· ${p.source === "rules" ? "rule-based" : p.source}`}
+                                      ? "Plan changed · needs regeneration"
+                                      : `${p.actions.length} proposed changes · ${p.source === "rules" ? "rule-based" : p.source}`}
                                   </small>
                                 </div>
                                 <ChevronRight size={17} />
@@ -976,7 +976,7 @@ export default function Workspace({ initialRiskId, initialProposalId, confirmati
                     </div>
                     <p className="task-results-summary" role="status" aria-live="polite">
                       Showing {shownTasks.length} of {data.tasks.length} saved {data.tasks.length === 1 ? "task" : "tasks"}
-                      {filter === "attention" ? " Â· Blocked, overdue or due within seven days" : ""}
+                      {filter === "attention" ? " · Blocked, overdue or due within seven days" : ""}
                     </p>
                     {board && <p className="mobile-board-hint">Swipe left or right to see all four columns. Switch to List for a compact task view.</p>}
                     {board ? (
@@ -1017,7 +1017,7 @@ export default function Workspace({ initialRiskId, initialProposalId, confirmati
                                     <span>{t.estimate_hours}h</span>
                                   </footer>
                                   {t.due_at && <div className={`task-due ${dueState(t.due_at, t.status)}`}>
-                                    {dueState(t.due_at, t.status) === "overdue" ? "Overdue Â· " : "Due Â· "}
+                                    {dueState(t.due_at, t.status) === "overdue" ? "Overdue · " : "Due · "}
                                     <time dateTime={t.due_at}>{new Date(t.due_at).toLocaleDateString(undefined, {month:"short",day:"numeric",year:"numeric"})}</time>
                                   </div>}
                                 </button>
@@ -1122,13 +1122,13 @@ export default function Workspace({ initialRiskId, initialProposalId, confirmati
                             <div>
                               <strong>{p.title}</strong>
                               <p>
-                                {p.actions.length} changes Â·{" "}
+                                {p.actions.length} changes ·{" "}
                                 {p.source === "rules"
                                   ? "Rule-based suggestion"
                                   : ["openai", "gemini"].includes(p.source)
                                     ? `${p.source === "gemini" ? "Gemini" : "OpenAI"} analysis`
                                     : "Team proposal"}{" "}
-                                Â· Plan v{p.base_plan_version}
+                                · Plan v{p.base_plan_version}
                               </p>
                             </div>
                             <Badge value={p.stale ? "stale" : p.status} />
@@ -1172,7 +1172,7 @@ export default function Workspace({ initialRiskId, initialProposalId, confirmati
                           </div>
                           <h2>{m.name}</h2>
                           <p>{m.specialty}</p>
-                          <small>{data.personal_demo&&m.id!==user.id?"Fictional teammate Â· no login":m.email}</small>
+                          <small>{data.personal_demo&&m.id!==user.id?"Fictional teammate · no login":m.email}</small>
                           <div className="capacity-meter">
                             <span
                               style={{
@@ -1407,7 +1407,7 @@ function SearchInput({
       <input
         value={value}
         onChange={(e) => onChange(e.target.value)}
-        placeholder={label + "â€¦"}
+        placeholder={label + "…"}
       />
     </label>
   );
@@ -1421,16 +1421,16 @@ function RiskRow({ risk, onClick }: { risk: Risk; onClick: () => void }) {
       <div>
         <strong>{risk.evidence.title}</strong>
         <p>
-          {risk.affected_task_ids.length} downstream tasks Â·{" "}
+          {risk.affected_task_ids.length} downstream tasks ·{" "}
           {risk.evidence.origin === "replay"
             ? "Replayed sample"
             : risk.evidence.origin}{" "}
-          Â·{" "}
+          ·{" "}
           {new Date(risk.evidence.observed_at).toLocaleTimeString([], {
             hour: "2-digit",
             minute: "2-digit",
           })}
-          {risk.stale_evidence ? " Â· Evidence needs refresh" : ""}
+          {risk.stale_evidence ? " · Evidence needs refresh" : ""}
         </p>
       </div>
       <Badge value={risk.active ? risk.severity : "resolved"} />
@@ -1455,19 +1455,19 @@ function DemoDialog({data,graph,onClose,onReplay}: {data:Overview;graph:Graph|nu
   const people=[...new Set(affected.map(id=>data.tasks.find(t=>t.id===id)?.owner_id).filter(Boolean))].map(id=>data.members.find(m=>m.id===id)).filter(Boolean);
   async function run(){if(!selected||busy)return;setBusy(true);setError("");try{await onReplay(kind,task);}catch(e){setError((e as Error).message);}finally{setBusy(false);}}
   return <Modal title="Replay a demo event" onClose={onClose} wide>
-    <div className="demo-disclosure"><Play size={20}/><p><strong>Guided rehearsal Â· fictional evidence</strong><br/>Choose a scenario and the work it affects. Replays never pretend to be live GitHub activity or change the approved plan.</p></div>
+    <div className="demo-disclosure"><Play size={20}/><p><strong>Guided rehearsal · fictional evidence</strong><br/>Choose a scenario and the work it affects. Replays never pretend to be live GitHub activity or change the approved plan.</p></div>
     <div className="demo-journey" aria-label="Demo walkthrough"><span><b>1</b> Replay signal</span><span><b>2</b> Inspect impact</span><span><b>3</b> Review a recovery</span><span><b>4</b> Decide &amp; audit</span></div>
-    <div className="demo-step-label">01 Â· Choose a scenario</div>
+    <div className="demo-step-label">01 · Choose a scenario</div>
     <div className="demo-scenario-grid" role="group" aria-label="Demo scenarios">{scenarios.map(s=><button key={s.id} type="button" className={kind===s.id?"chosen":""} aria-pressed={kind===s.id} disabled={busy} onClick={()=>setKind(s.id)}><strong>{s.title}</strong><small>{s.description}</small></button>)}</div>
-    <div className="demo-step-label">02 Â· Choose a teammate and task</div>
+    <div className="demo-step-label">02 · Choose a teammate and task</div>
     <div className="form-grid"><label>Teammate<select value={owner} disabled={busy} onChange={e=>{const next=e.target.value;setOwner(next);setTask(eligible.find(t=>next==="all"||t.owner_id===next)?.id??"");}}><option value="all">All teammates</option>{data.members.map(m=><option value={m.id} key={m.id}>{m.name}</option>)}</select></label>
-    <label>Linked task<select value={task} disabled={busy||!tasks.length} onChange={e=>setTask(e.target.value)}><option value="" disabled>Choose a task</option>{tasks.map(t=><option key={t.id} value={t.id}>{t.key} Â· {t.title}</option>)}</select></label></div>
+    <label>Linked task<select value={task} disabled={busy||!tasks.length} onChange={e=>setTask(e.target.value)}><option value="" disabled>Choose a task</option>{tasks.map(t=><option key={t.id} value={t.id}>{t.key} · {t.title}</option>)}</select></label></div>
     {!tasks.length&&<p className="field-help">No unfinished tasks assigned to this teammate. Choose another teammate or assign work in Task Board.</p>}
-    <div className="demo-impact-preview"><div><span className="section-kicker">03 Â· EXPECTED IMPACT</span><h3>{selected?selected.key+" Â· "+selected.title:"Select a task to preview"}</h3><p>{person?"Assigned to "+person.name:"No assigned teammate"} Â· {affected.length} downstream tasks</p></div>
+    <div className="demo-impact-preview"><div><span className="section-kicker">03 · EXPECTED IMPACT</span><h3>{selected?selected.key+" · "+selected.title:"Select a task to preview"}</h3><p>{person?"Assigned to "+person.name:"No assigned teammate"} · {affected.length} downstream tasks</p></div>
     {people.length>0&&<div className="demo-people">{people.map(p=>p&&<span key={p.id}><span className="avatar small">{p.name[0]}</span>{p.name}</span>)}</div>}
-    {affected.length>0&&<p className="field-help">Affected work: {affected.map(id=>data.tasks.find(t=>t.id===id)?.key).filter(Boolean).join(" â†’ ")}</p>}
+    {affected.length>0&&<p className="field-help">Affected work: {affected.map(id=>data.tasks.find(t=>t.id===id)?.key).filter(Boolean).join(" → ")}</p>}
     </div>
     {error&&<p className="error" role="alert">{error}</p>}
-    <div className="dialog-actions"><button className="secondary" onClick={onClose}>Cancel</button><button className="primary" disabled={busy||!selected} onClick={run}>{busy?<Busy text="Recording sample eventâ€¦"/>:<><Play size={16}/> Replay event</>}</button></div>
+    <div className="dialog-actions"><button className="secondary" onClick={onClose}>Cancel</button><button className="primary" disabled={busy||!selected} onClick={run}>{busy?<Busy text="Recording sample event…"/>:<><Play size={16}/> Replay event</>}</button></div>
   </Modal>;
 }

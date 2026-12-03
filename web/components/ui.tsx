@@ -29,7 +29,7 @@ export function Badge({ value }: { value: string }) {
     </span>
   );
 }
-export function Busy({ text = "Workingâ€¦" }: { text?: string }) {
+export function Busy({ text = "Working…" }: { text?: string }) {
   return (
     <span className="busy-label" role="status">
       <LoaderCircle size={16} className="spin" />
