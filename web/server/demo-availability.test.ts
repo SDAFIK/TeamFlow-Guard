@@ -14,9 +14,9 @@ it.each([
   [false, false, false],
   [true, true, false],
 ])("checks provider anonymous=%s and signup disabled=%s", async (anonymous, disabled, available) => {
-  vi.stubGlobal("fetch", vi.fn().mockResolvedValue(Response.json({
+  vi.stubGlobal("fetch", vi.fn().mockResolvedValueOnce(Response.json({
     external: { anonymous_users: anonymous }, disable_signup: disabled,
-  })));
+  })).mockResolvedValueOnce(Response.json(true)));
   expect(await (await GET()).json()).toEqual({ available });
 });
 
@@ -31,4 +31,9 @@ it("skips the provider when the deployment disables guest access", async () => {
   vi.stubEnv("TEAMFLOW_PUBLIC_DEMO_ENABLED", "false");
   expect(await (await GET()).json()).toEqual({ available: false });
   expect(fetch).not.toHaveBeenCalled();
+});
+
+it("keeps guest entry unavailable when Auth is healthy but the database is down", async () => {
+  vi.stubGlobal("fetch", vi.fn().mockResolvedValueOnce(Response.json({ external: { anonymous_users: true }, disable_signup: false })).mockResolvedValueOnce(new Response(null, { status: 503 })));
+  expect(await (await GET()).json()).toEqual({ available: false });
 });
