@@ -229,3 +229,9 @@ Verified locally with a clean npm ci, zero findings in both full and production 
 Simplified guest entry to one primary action, kept sign-in visible on mobile, and replaced the scanner with a single staggered reveal of the illustrative workflow. Graph selection keeps the camera stationary when the task fits inside the canvas. Offscreen selections and explicit fit controls retain reduced-motion support.
 
 246 unit tests, lint, typecheck and production build passed. Browser checks covered sign-in navigation, a single demo CTA, overflow and both motion preferences at 1440, 768 and 390px. Simulated workspace lead and viewer smoke flows passed. Screenshots use simulated guest availability. No hosted authentication or production deployment was exercised for this change.
+
+## Guest outage fallback, 13 December 2026
+
+Local branch codex/offline-sample adds a bounded Auth and database readiness check, a static fictional dependency tour, and a public-repository Actions check every six hours that fails after two unsuccessful probes. Owner delivery depends on GitHub Actions notification settings. This monitor checks readiness without creating guest sessions.
+
+Verified 247 unit tests, lint, standalone typecheck, production build (static /sample), and 105 SQL suite checks on disposable PostgreSQL. Browser checks at 390 and 1440px covered unavailable backend, task and proposal inspection, simulated backend recovery, and fallback after a failed guest session request. Hosted rollout remains pending. Apply the readiness migration to the intended environment before releasing its application code. Verify the actual guest journey there and confirm owner notification delivery before relying on monitoring.

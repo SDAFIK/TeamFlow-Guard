@@ -1,0 +1,8 @@
+.page { max-width: 48rem; margin: auto; padding: clamp(1rem, 4vw, 3rem); color: #e6f0f8; line-height: 1.6; }
+.page header, .page section { margin-bottom: 2rem; }
+.page h1 { font-size: clamp(2rem, 6vw, 3rem); }
+.page details { padding: .8rem 1rem; margin: .5rem 0; border: 1px solid #436476; border-radius: .7rem; background: #132a39; }
+.page summary { cursor: pointer; font-weight: 600; }
+.page details p { margin-top: .6rem; }
+.page a { color: #95f8dd; text-decoration: underline; }
+.page :focus-visible { outline: 3px solid #95f8dd; outline-offset: 3px; }
