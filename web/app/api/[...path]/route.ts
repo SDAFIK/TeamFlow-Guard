@@ -23,6 +23,13 @@ import { invitationEmailConfigured, invitationURL, sendInvitationEmail, type Inv
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 export const maxDuration = 60;
+function checkAuthService(error: {status?: number; name?: string} | null) {
+  if (error?.status === 429) throw new HttpError(429, "Too many attempts. Try again later.");
+  if (error && (error.name === "AuthRetryableFetchError" || error.status === 0 || (error.status ?? 0) >= 500)) {
+    throw new HttpError(503, "Sign-in is temporarily unavailable. Try again shortly.");
+  }
+}
+
 async function scopedWorkspace(client: Client, table: string, id: string) {
   const { data, error } = await client.from(table).select("workspace_id").eq("id", id).maybeSingle();
   if (error) databaseError(error);
@@ -68,7 +75,8 @@ async function handle(request: NextRequest, context: { params: Promise<{ path: s
     if (path.join("/") === "auth/demo" && request.method === "POST") {
       z.object({}).strict().parse(body);
       if(process.env.TEAMFLOW_PUBLIC_DEMO_ENABLED!=="true")throw new HttpError(503,"Live demo entry is not enabled yet. Sign in to open a private demo.");
-      const {data:current}=await client.auth.getUser();
+      const {data:current, error:sessionError}=await client.auth.getUser();
+      checkAuthService(sessionError);
       let guest=current.user;
       if(guest?.is_anonymous&&Date.parse(guest.created_at)<=Date.now()-2*3600000){await client.auth.signOut({scope:"local"});guest=null;}
       if(!guest){
@@ -84,7 +92,8 @@ async function handle(request: NextRequest, context: { params: Promise<{ path: s
     if (path.join("/") === "auth/login" && request.method === "POST") {
       const input = z.object({ email: z.email().max(254), password: z.string().min(1).max(256) }).strict().parse(body);
       const { data, error } = await client.auth.signInWithPassword(input);
-      if (error) throw new HttpError(error.status === 429 ? 429 : 401, error.status === 429 ? "Too many attempts. Try again later." : "Email or password is incorrect");
+      checkAuthService(error);
+      if (error) throw new HttpError(401, "Email or password is incorrect");
       const response=answer({ id: data.user.id, email: data.user.email ?? "", name: data.user.email?.split("@")[0] ?? "Member" });response.cookies.delete("tf_recovery");return response;
     }
     if (path.join("/") === "auth/logout" && request.method === "POST") {
@@ -135,6 +144,7 @@ async function handle(request: NextRequest, context: { params: Promise<{ path: s
       return answer({message:'Check your email to confirm your account, then return here to sign in.'});
     }
     const { data: { user }, error: authError } = await client.auth.getUser();
+    checkAuthService(authError);
     if (authError || !user || (user.is_anonymous&&Date.parse(user.created_at)<=Date.now()-2*3600000)) throw new HttpError(401, "Sign in or start a fresh demo to continue");
     if(user.is_anonymous&&(path.join("/")==="projects"&&request.method==="POST"||path.join("/")=== "invitations/accept"))throw new HttpError(403,"Guest access is limited to your personal demo. Sign in to manage real projects.");
     const inviteEmailConfig = { RESEND_API_KEY: process.env.RESEND_API_KEY, TEAMFLOW_INVITE_EMAIL_FROM: process.env.TEAMFLOW_INVITE_EMAIL_FROM, APP_BASE_URL: process.env.APP_BASE_URL, TEAMFLOW_GMAIL_USER: process.env.TEAMFLOW_GMAIL_USER, TEAMFLOW_GMAIL_APP_PASSWORD: process.env.TEAMFLOW_GMAIL_APP_PASSWORD };
@@ -193,10 +203,21 @@ async function handle(request: NextRequest, context: { params: Promise<{ path: s
       const risks = () => risksFor(state.tasks, state.edges, state.evidence, state.members, state.workspace.review_threshold_hours, new Date(), state.workspace.tracked_branch);
       if (request.method === "GET") {
         const selected = request.nextUrl.searchParams.get("selected");
+        const graphView = () => ({ nodes: state.tasks, edges: state.edges, plan_version: state.workspace.plan_version, selected_task_id: selected, downstream_ids: selected ? downstream(state.tasks.map(t => t.id), state.edges, selected) : [], upstream_ids: selected ? downstream(state.tasks.map(t => t.id), state.edges, selected, true) : [] });
+        const integrationView = () => {
+          const bound = appBinding();
+          return { ai_configured: configured(), ai_provider: "gemini", ai_model: process.env.GEMINI_MODEL ?? null, github_configured: Boolean(bound || state.workspace.github_repository) || state.evidence.some(e => e.origin === 'github'), github_repository: bound?.repository ?? state.workspace.github_repository, github_app_bound: Boolean(bound), github_evidence_imported: state.evidence.some(e => e.origin === 'github'), mode: state.workspace.is_demo ? "demo" : "manual" };
+        };
         switch (path[2]) {
-          case "dashboard": return answer({ project: { id, name: state.workspace.name, role: uiRole(state.role) }, description: state.workspace.description, is_demo: state.workspace.is_demo, personal_demo:Boolean(state.workspace.demo_owner_id), fixture_label: state.workspace.fixture_label, plan_version: state.workspace.plan_version, as_of: new Date().toISOString(), tasks: state.tasks, members: state.members.map(m => ({ ...m, role: uiRole(m.role) })), counts: { total: state.tasks.length, ...Object.fromEntries(["todo","in_progress","blocked","done"].map(s => [s, state.tasks.filter(t => t.status === s).length])) } });
+          case "dashboard": {
+            const overview = { project: { id, name: state.workspace.name, role: uiRole(state.role) }, description: state.workspace.description, is_demo: state.workspace.is_demo, personal_demo:Boolean(state.workspace.demo_owner_id), fixture_label: state.workspace.fixture_label, plan_version: state.workspace.plan_version, as_of: new Date().toISOString(), tasks: state.tasks, members: state.members.map(m => ({ ...m, role: uiRole(m.role) })), counts: { total: state.tasks.length, ...Object.fromEntries(["todo","in_progress","blocked","done"].map(s => [s, state.tasks.filter(t => t.status === s).length])) } };
+            if (request.nextUrl.searchParams.get("include") !== "workspace") return answer(overview);
+            // All panels describe the same authorized tf_snapshot and plan version.
+            return answer({ overview, graph: graphView(), risks: risks(), proposals: state.proposals,
+              audit: state.audit, integrations: integrationView() });
+          }
           case "tasks": return answer(state.tasks);
-          case "dependencies": return answer({ nodes: state.tasks, edges: state.edges, plan_version: state.workspace.plan_version, selected_task_id: selected, downstream_ids: selected ? downstream(state.tasks.map(t => t.id), state.edges, selected) : [], upstream_ids: selected ? downstream(state.tasks.map(t => t.id), state.edges, selected, true) : [] });
+          case "dependencies": return answer(graphView());
           case "risks": return answer(risks());
           case "learning": {
             if(path.length!==3)throw new HttpError(404,"Resource unavailable");
@@ -217,7 +238,7 @@ async function handle(request: NextRequest, context: { params: Promise<{ path: s
           }
           case "proposals": return answer(state.proposals);
           case "audit": return answer(state.audit);
-          case "integrations": { const bound = appBinding(); return answer({ ai_configured: configured(), ai_provider: "gemini", ai_model: process.env.GEMINI_MODEL ?? null, github_configured: Boolean(bound || state.workspace.github_repository) || state.evidence.some(e => e.origin === 'github'), github_repository: bound?.repository ?? state.workspace.github_repository, github_app_bound: Boolean(bound), github_evidence_imported: state.evidence.some(e => e.origin === 'github'), mode: state.workspace.is_demo ? "demo" : "manual" }); }
+          case "integrations": return answer(integrationView());
           case "settings": return answer({...state.workspace,my_role:state.role,members:state.members,invitation_email_configured:!state.workspace.is_demo && invitationEmailConfigured(inviteEmailConfig)});
           case "github-review": {
             if(path.length!==3)throw new HttpError(404,"Resource unavailable");

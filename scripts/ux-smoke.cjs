@@ -45,13 +45,19 @@ async function mockApi(page, state) {
     const base = `/api/projects/${WORKSPACE}`;
     if (pathname === "/api/me") return json({id:OWNER,name:"Asha (mock)",email:"asha@example.invalid"});
     if (pathname === "/api/projects" && method==="GET") return json([{id:WORKSPACE,name:state.settings.name,role:state.role,is_demo:state.isDemo}]);
-    if (pathname === `${base}/dashboard`) return json({
-      project:{id:WORKSPACE,name:state.settings.name,role:state.role},
+    if (pathname === `${base}/dashboard`) {
+      const overview = {project:{id:WORKSPACE,name:state.settings.name,role:state.role},
       description:state.settings.description,is_demo:state.isDemo,fixture_label:state.isDemo?"Fictional evidence":"",
       plan_version:state.version,as_of:new Date().toISOString(),
       tasks:state.tasks,members:state.members,
       counts:{total:state.tasks.length,...Object.fromEntries(["todo","in_progress","blocked","done"].map(s=>[s,state.tasks.filter(t=>t.status===s).length]))},
-    });
+    };
+      if (!state.bundle || url.searchParams.get("include") !== "workspace") return json(overview);
+      return json({overview, graph:{nodes:state.tasks,edges:state.edges,plan_version:state.version,
+        selected_task_id:url.searchParams.get("selected"),downstream_ids:[],upstream_ids:[]},
+        risks:state.risks, proposals:state.proposals, audit:state.audit,
+        integrations:{ai_configured:Boolean(state.mockAI),ai_provider:"gemini",github_configured:false,mode:"demo"}});
+    }
     if (pathname === `${base}/dependencies`) return json({
       nodes:state.tasks,edges:state.edges,plan_version:state.version,
       selected_task_id:url.searchParams.get("selected"),downstream_ids:[],upstream_ids:[],
@@ -336,7 +342,176 @@ async function run(viewport, role="lead") {
   } finally {await browser.close();}
 }
 
+async function checkRecoveryAndMap(width) {
+  const browser = await chromium.launch({
+    headless: true, executablePath: process.env.PLAYWRIGHT_EXECUTABLE || undefined,
+    args: ["--no-sandbox"],
+  });
+  try {
+    const page = await browser.newPage({viewport:{width,height:850},reducedMotion:"reduce"});
+    page.setDefaultTimeout(15000);
+    const state = model("lead");
+    await mockApi(page, state);
+    state.bundle = true;
+    state.isDemo = true;
+    state.risks = [{id:"fixture",severity:"high",reason:"A check failed",active:true,
+      affected_task_ids:["unavailable"],stale_evidence:true,evidence:{id:"example",task_id:firstTask.id,
+      kind:"ci_failure",title:"Simulated build failure",detail:"Fixture only",origin:"seed",
+      active:true,observed_at:"2025-01-01T00:00:00Z"}}];
+    let signedIn = false;
+    let demoRequests = 0;
+    let available = false;
+    await page.route("**/api/me", route => signedIn ? route.fallback() : route.fulfill({status:401,json:{}}));
+    await page.route("**/api/auth/demo-availability", route => route.fulfill({json:{available}}));
+    await page.route("**/api/auth/demo", route => {
+      demoRequests++;
+      signedIn = demoRequests === 2;
+      return signedIn ? route.fulfill({json:{id:WORKSPACE}}) :
+        route.fulfill({status:503,json:{message:"Temporary outage"}});
+    });
+    await page.goto(BASE+"/login");
+    const retryDemo = page.getByRole("button",{name:"Check live demo again"});
+    await retryDemo.waitFor();
+    await page.getByRole("link",{name:"Explore sample workspace"}).waitFor();
+    available = true;
+    await retryDemo.click();
+    const enterDemo = page.getByRole("button",{name:/Enter Live Demo/});
+    await enterDemo.click();
+    await retryDemo.click();
+    assert.equal(demoRequests,1,"checking availability must not create a session");
+    let attempts = 0;
+    let failures = 1;
+    await page.route("**/dashboard**", route => {
+      attempts++;
+      if (failures > 0) {
+        failures--;
+        return route.fulfill({status:503,json:{message:"Simulated temporary outage"}});
+      }
+      return route.fallback();
+    });
+    await enterDemo.click();
+    await page.getByRole("heading",{name:"Delivery overview"}).waitFor();
+    assert.equal(demoRequests,2);
+    assert.equal(attempts, 2);
+    failures = 2;
+    await page.reload();
+    await page.getByRole("button",{name:"Retry workspace"}).click();
+    await page.getByRole("heading",{name:"Delivery overview"}).waitFor();
+    assert.equal(attempts, 5);
+    const shell = await page.locator(".shell").elementHandle();
+    if (width < 700) await page.getByRole("button",{name:"Open navigation"}).click();
+    const nav = page.getByRole("button",{name:/Risk Center/}).first();
+    await nav.focus();
+    await page.keyboard.press("Enter");
+    const row = page.locator(".signal-item").first();
+    await row.waitFor();
+    assert.equal(await shell.evaluate(el=>el.isConnected),true);
+    assert.equal(attempts,5,"switching views must reuse the snapshot");
+    assert.match(await row.innerText(),/Asha .*mock/);
+    assert.match(await row.innerText(),/Fictional seeded evidence/);
+    assert.match(await row.innerText(),/Verify stale evidence/);
+    await row.locator("summary").focus();
+    await page.keyboard.press("Space");
+    await row.getByText("Task unavailable").waitFor();
+    assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth+1),false);
+    await page.goBack();
+    await page.getByRole("heading",{name:"Delivery overview"}).waitFor();
+    await page.goForward();
+    await row.waitFor();
+    failures = 2;
+    await page.evaluate(()=>window.dispatchEvent(new Event("focus")));
+    await page.getByText(/Showing potentially stale data/).waitFor();
+    assert.ok(await row.isVisible());
+    await page.getByRole("button",{name:"Retry workspace"}).click();
+    await page.getByText(/Showing potentially stale data/).waitFor({state:"hidden"});
+    await page.route("**/dashboard**",route=>route.fulfill({status:403,json:{}}),{times:1});
+    await page.evaluate(()=>window.dispatchEvent(new Event("focus")));
+    await page.getByRole("button",{name:"Retry workspace"}).waitFor();
+    assert.equal(await row.count(),0,"access denial clears the old snapshot");
+    state.risks = [];
+    for (let index = 1; index < 8; index++) {
+      const task = {...firstTask, id:"task-"+index, key:"APP-"+(101+index),position:index+1};
+      state.edges.push({predecessor_id:state.tasks[index-1].id,successor_id:task.id});
+      state.tasks.push(task);
+    }
+    await page.goto(BASE+"/dependencies");
+    await page.getByRole("button",{name:"Fit all",exact:true}).click();
+    await page.locator(".compact-label").first().waitFor();
+    const pane = page.locator(".react-flow__pane").first();
+    await pane.evaluate(node=>node.scrollIntoView({block:"center"}));
+    const bounds = await pane.boundingBox();
+    await page.mouse.move(bounds.x+20,bounds.y+80);
+    const viewport = page.locator(".react-flow__viewport").first();
+    const transform = () => viewport.evaluate(node=>getComputedStyle(node).transform);
+    const before = await transform();
+    const scroll = await page.evaluate(()=>window.scrollY);
+    await page.mouse.wheel(0,240);
+    await page.waitForFunction(y=>window.scrollY>y,scroll);
+    assert.equal(await transform(),before);
+    await page.getByRole("button",{name:"Read cards",exact:true}).click();
+    await page.locator(".compact-label").first().waitFor({state:"hidden"});
+    assert.notEqual(await transform(),before);
+    console.log("PASS", width, "transient and manual workspace recovery, page scroll and card zoom");
+  } finally {
+    await browser.close();
+  }
+}
+
+async function checkDecisionFallback() {
+  const browser = await chromium.launch({executablePath:process.env.PLAYWRIGHT_EXECUTABLE || undefined});
+  try {
+    const page = await browser.newPage({viewport:{width:390,height:850}, reducedMotion:"reduce"});
+    page.setDefaultTimeout(12000);
+    const state = model("lead");
+    state.isDemo = state.bundle = state.mockAI = true;
+    state.risks = [{id:"ci",severity:"high",reason:"Fixture failure",active:true,affected_task_ids:[],
+      stale_evidence:false,evidence:{id:"example",task_id:firstTask.id,kind:"ci_failure",title:"Simulated build failure",
+        detail:"Fixture only",origin:"replay",active:true,observed_at:new Date().toISOString()}}];
+    await mockApi(page,state);
+    await page.route("**/risks/ci/recovery-options",route=>route.fulfill({json:{options:[
+      {id:"priority",title:"Raise priority",effect:"Prioritize investigation",tradeoff:"Other work may wait"}
+    ]}}));
+    let calls = 0;
+    await page.route("**/risks/ci/analyze**",route=>{
+      if (route.request().url().includes("mode=gemini")) {
+        calls++;
+        return route.fulfill({status:503,json:{message:"Gemini timed out. Use a rule-based suggestion."}});
+      }
+      const proposal = {id:"example-proposal",title:"Simulated priority change",explanation:"Fixture",
+        source:"rules",status:"pending",stale:false,actions:[{task_id:firstTask.id,field:"priority",before:"normal",after:"high"}],
+        evidence_ids:["example"],assumptions:[],risk_id:"ci",base_plan_version:1,created_at:new Date().toISOString()};
+      state.proposals.push(proposal);
+      return route.fulfill({json:proposal});
+    });
+    await page.route("**/proposals/example-proposal/decision",route=>{
+      assert.equal(route.request().postDataJSON().decision,"approve");
+      state.proposals[0].status="approved";
+      state.tasks[0].priority="high";
+      state.version++;
+      return route.fulfill({json:{ok:true}});
+    });
+    const click = name=>page.getByRole("button",{name,exact:true}).click();
+    await page.goto(BASE+"/overview");
+    await page.getByRole("region",{name:"Your next action"}).getByRole("button",{name:"Trace impact"}).click();
+    await click("Compare recovery options");
+    await click("Analyze with Gemini");
+    await page.getByText(/Gemini timed out/).waitFor();
+    assert.equal(calls,1);
+    await click("Use recommended rule-based option");
+    await page.getByRole("dialog",{name:"Review recovery proposal"}).waitFor();
+    assert.equal(state.version,1);
+    await click("Approve & apply");
+    await page.getByRole("region",{name:"Recovery decision recorded"}).waitFor();
+    assert.equal(state.version,2);
+    assert.equal(state.risks[0].active,true);
+    console.log("PASS simulated timeout, rule fallback, explicit lead approval and still-active CI");
+  } finally {await browser.close()}
+}
+
 (async()=>{
+  await checkDecisionFallback();
+  await checkRecoveryAndMap(1440);
+  await checkRecoveryAndMap(390);
   await run({width:1440,height:900},"lead");
   await run({width:768,height:1024},"lead");
   await run({width:390,height:844},"lead");

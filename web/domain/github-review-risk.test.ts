@@ -25,3 +25,13 @@ it("excludes actual GitHub reviewer and requires dated alternative capacity",()=
   expect(options.find(o=>o.id==="coverage")?.tradeoff).toContain("separately on GitHub");
   expect(buildRecoveryOptions([task],[],[member("current"),{...member("alternate"),availability_start:"",availability_end:""}],"t","review_delay",now.getTime(),githubReviewReviewer(e)).some(o=>o.id==="coverage")).toBe(false);
 });
+
+it("keeps missed review history uncertain and ages evidence independently of severity",()=>{
+  const missing = {...e,payload:{...e.payload,review_status:"unknown_history"}};
+  const stale = {...e,observed_at:"2026-11-08T00:00:00Z"};
+  expect(risksFor([task,child],edges,[missing],members,24,now,"main")[0])
+    .toMatchObject({active:false,uncertain_history:true,reason:expect.stringMatching(/uncertain/)});
+  expect(risksFor([task,child],edges,[stale],members,24,now,"main")[0])
+    .toMatchObject({active:true,stale_evidence:true,affected_task_ids:["child"]});
+  expect(risksFor([task,child],edges,[],members,24,now,"main")).toEqual([]);
+});

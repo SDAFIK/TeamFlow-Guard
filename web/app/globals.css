@@ -19,3 +19,81 @@
 
 /* V3: scoped premium foundation, motion and responsive polish */
 @import "./v3-visual-foundation.css";
+
+.workspace-retry {
+  width: min(92vw, 32rem);
+  margin: 12vh auto;
+  display: grid;
+  gap: 1rem;
+}
+.workspace-retry a { text-decoration: underline; }
+.recovery-focus-copy { min-width: 0; overflow-wrap: anywhere; }
+.recovery-focus .focus-source { color: #a1ebdf; font-size: 14px; margin-top: .5rem; }
+.map-selection {
+  padding: 12px 20px;
+  background: #133b43;
+  color: #e2fff8;
+  overflow-wrap: anywhere;
+  font-size: 15px;
+}
+.graph-v3 .graph-task.compact-label .graph-v4-card-head {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  height: 100%;
+  min-width: 0;
+}
+.graph-v3 .graph-task.compact-label .graph-v4-card-head small {
+  text-align: center;
+  line-height: 1;
+  max-height: 2em;
+  overflow: hidden;
+  letter-spacing: 0;
+  font-weight: 750;
+  overflow-wrap: anywhere;
+  white-space: normal;
+  color: #e5fcff;
+}
+.graph-v3 .graph-task.compact-label > :is(strong, .graph-owner, .status),
+.graph-v3 .graph-task.compact-label .graph-v4-task-type { display: none; }
+.graph-v3 .graph-task.compact-label { display: block; }
+@media (prefers-reduced-motion: no-preference) {
+  .map-selection, .workspace-retry { animation: showContext 180ms ease-out; }
+  .graph-v3 .graph-tools button:active { transform: scale(.98); }
+}
+@keyframes showContext {
+  from { opacity: .5; transform: translateY(4px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+/* Workspace triage shares controls and type with the decision queue. */
+.shell .signal-item {
+  display:grid; grid-template-columns:minmax(0,1fr) auto; gap:12px;
+  padding:16px 20px; border-top:1px solid var(--line);
+  font: 400 .9375rem/1.5 var(--font-sans); overflow-wrap:anywhere;
+}
+.signal-title {display:flex; align-items:center; flex-wrap:wrap; gap:8px}
+.signal-title h3 {font-size:1rem; font-weight:650; line-height:1.4}
+.signal-item p {margin:5px 0}
+.signal-item .signal-meta,.shell .proposal-list p {font-size:.875rem; color:var(--muted); line-height:1.5}
+.signal-meta strong {color:var(--amber)}
+.signal-item summary {cursor:pointer; color:var(--teal); padding:6px 0; font-weight:600}
+.signal-item li {margin:4px 0 4px 20px; list-style:disc}
+.signal-item .secondary {align-self:start}
+.shell :is(.secondary,.primary,.decision-quick-filter) {min-height:40px; font-family:inherit}
+.shell :is(button,a,summary,select,input,textarea):focus-visible {outline:3px solid var(--teal); outline-offset:3px}
+.shell .proposal-list button {overflow-wrap:anywhere}
+.shell .proposal-list button > div {min-width:0}
+@media(max-width:680px) {
+  .shell .signal-item {grid-template-columns:minmax(0,1fr); gap:6px; padding:14px}
+  .signal-item .secondary {min-height:44px}
+}
+@media(prefers-reduced-motion:no-preference) {
+  .shell .view-content, .signal-item details[open] > p {animation:tfTriageIn 140ms ease-out}
+  @keyframes tfTriageIn {from {opacity:.82;transform:translateY(2px)}}
+}
+@media(prefers-reduced-motion:reduce) {
+  .shell .view-content, .shell .signal-item * {animation:none!important;transition:none!important}
+}
+
+.overview-map-placeholder {display:grid; place-items:center; min-height:320px}

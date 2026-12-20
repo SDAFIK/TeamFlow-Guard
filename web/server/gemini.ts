@@ -9,7 +9,7 @@ export async function generate(context: object, ids: string[], candidateCount: n
   if (!configured()) throw new HttpError(503, "Gemini is not configured. Use a labeled rule-based suggestion.");
   const input = JSON.stringify(context);
   if (input.length > 24_000) throw new HttpError(422, "Evidence exceeds the analysis limit.");
-  const client = new GoogleGenAI({ apiKey: process.env.GEMINI_API_KEY!, httpOptions: { timeout: 25_000 } });
+  const client = new GoogleGenAI({ apiKey: process.env.GEMINI_API_KEY!, httpOptions: { timeout: 25_000, retryOptions: { attempts: 1 } } });
   const start = Date.now();
   try {
     const response = await client.models.generateContent({
@@ -23,7 +23,11 @@ export async function generate(context: object, ids: string[], candidateCount: n
     const candidate = validateCandidate(JSON.parse(response.text ?? ""), ids, candidateCount);
     return { candidate, usage: response.usageMetadata ?? {}, latency_ms: Date.now() - start };
   } catch (error) {
-    const status = (error as { status?: number }).status;
+    const failure = error as { status?: number; name?: string } | null;
+    const status = failure?.status;
+    if (status === 408 || status === 504 || failure?.name === "TimeoutError" || failure?.name === "AbortError") {
+      throw new HttpError(503, "Gemini timed out. Try again or choose a rule-based suggestion.");
+    }
     if (status === 503) throw new HttpError(503, "Gemini is temporarily unavailable or busy. Retry shortly, or use a rule-based suggestion.");
     if (status === 401 || status === 403) throw new HttpError(503, "Gemini rejected the API credentials or access. Check the server's Gemini key and model permissions.");
     if (status === 404) throw new HttpError(503, "The configured Gemini model is unavailable. Check GEMINI_MODEL on the server.");

@@ -9,6 +9,7 @@ import {
   Position,
   MarkerType,
   useUpdateNodeInternals,
+  useStore,
   type Node,
   type NodeProps,
   type ReactFlowInstance,
@@ -26,12 +27,18 @@ import "@xyflow/react/dist/style.css";
 
 type TaskNode = Node<{ task: Task; flag: string; risky: boolean; owner: string; dimmed: boolean; vertical:boolean; connectable:boolean }, "task">;
 function TaskCard({ id,data }: NodeProps<TaskNode>) {
+  // The entire canvas scales, including text. Compensate within the fixed node bounds.
+  const labelSize = useStore(state => {
+    const zoom = state.transform[2];
+    return zoom < 0.78 ? Math.min(62, Math.ceil(14 / zoom)) : 0;
+  });
+  const compact = labelSize > 0;
   const update=useUpdateNodeInternals();
   useEffect(()=>{update(id);},[id,data.vertical,data.connectable,update]);
   return (
-    <div className={`graph-task ${data.flag} ${data.risky ? "has-risk" : ""} ${data.dimmed?"dimmed":""}`}>
+    <div className={`graph-task ${compact ? "compact-label" : ""} ${data.flag} ${data.risky ? "has-risk" : ""} ${data.dimmed?"dimmed":""}`}>
       <Handle type="target" position={data.vertical?Position.Top:Position.Left} isConnectable={data.connectable} />
-      <div className="graph-v4-card-head"><small>{data.task.key}</small><span className="graph-v4-task-type" aria-hidden="true">{data.risky?"● Attention":data.flag==="selected"?"● Focus":"Task"}</span></div>
+      <div className="graph-v4-card-head"><small style={compact ? {fontSize: labelSize} : undefined}>{data.task.key}</small><span className="graph-v4-task-type" aria-hidden="true">{data.risky?"● Attention":data.flag==="selected"?"● Focus":"Task"}</span></div>
       <strong>{data.task.title}</strong>
       <span className="graph-owner">{data.owner} · {data.task.estimate_hours}h estimated</span>
       <Badge value={data.flag === "risk" ? "at risk" : data.task.status} />
@@ -91,6 +98,15 @@ export default function DependencyMap({
         end.x <= viewport.right && end.y <= viewport.bottom) return;
     void instance.fitView({nodes: [{id}], padding: .3, maxZoom: 1.15, duration: prefersReducedMotion() ? 0 : 250});
   };
+  function readCards() {
+    const instance = flow.current;
+    const target = selected ?? graph.nodes[0];
+    if (!instance || !target) return;
+    const bounds = instance.getNodesBounds([target.id]);
+    void instance.setCenter(bounds.x + bounds.width / 2, bounds.y + bounds.height / 2, {
+      zoom: 1.1, duration: prefersReducedMotion() ? 0 : 240,
+    });
+  }
   const changeDirection=()=>{setVertical(v=>!v);setPositions({});};
   const connect=(c:Pick<Connection,"source"|"target">)=>{if(!c.source||!c.target||!onConnectProposal)return;try{if(graph.edges.some(e=>e.predecessor_id===c.source&&e.successor_id===c.target))throw Error("This dependency already exists.");if(graph.nodes.find(t=>t.id===c.target)?.status==="done")throw Error("Completed tasks cannot receive a new dependency.");validateGraph(graph.nodes.map(t=>t.id),[...graph.edges,{predecessor_id:c.source,successor_id:c.target}]);setLinkError("");setLinkMode(false);setLinkSource("");onConnectProposal(c.source,c.target);}catch(e){setLinkError((e as Error).message);}};
   const { nodes, edges, invalid } = useMemo(() => {
@@ -151,7 +167,7 @@ export default function DependencyMap({
         <div>
           <span className="section-kicker">CONNECTED WORK</span>
           <h2>Dependency map</h2>
-          <p>{expanded?"Explore the saved dependency network. Drag cards to arrange your view, or select a task to trace its impact.":"Work flows left to right. Select a task to trace its dependencies."}</p>
+          <p>{expanded?"Fit all shows the full network. Choose a task and use Read cards to zoom in. Drag cards to rearrange your view.":"Work flows left to right. Select a task to trace its dependencies."}</p>
         </div>
         {onOpen && (
           <button
@@ -178,7 +194,7 @@ export default function DependencyMap({
       </div>}
       {graph.nodes.length === 0 ? (
         <div className="graph-empty"><GitBranch size={30}/><h3>No tasks to connect yet</h3><p>Add your first task. The dependency map will show saved tasks and their connections.</p></div>
-      ) : <>{expanded&&<div className="graph-tools"><label>Find a task<select aria-label="Find dependency task" value={graph.selected_task_id??""} onChange={e=>focus(e.target.value)}><option value="">All tasks</option>{graph.nodes.map(t=><option key={t.id} value={t.id}>{t.key} · {t.title}</option>)}</select></label><button className="secondary" onClick={changeDirection}>{vertical?<ArrowRight size={16}/>:<ArrowDown size={16}/>} {vertical?"Horizontal":"Vertical"}</button>{onConnectProposal&&<button className="secondary" aria-pressed={linkMode} onClick={()=>{setLinkMode(v=>!v);setLinkSource("");setLinkError("");}}><Link2 size={16}/> {linkMode?"Cancel linking":"Connect tasks"}</button>}<button className="secondary" onClick={fit}><Maximize2 size={15}/> Fit all</button><button className="secondary" onClick={reset}><RotateCcw size={15}/> Reset layout</button></div>}<div className="graph-legend" aria-label="Map legend">
+      ) : <>{expanded&&<div className="graph-tools"><label>Find a task<select aria-label="Find dependency task" value={graph.selected_task_id??""} onChange={e=>focus(e.target.value)}><option value="">All tasks</option>{graph.nodes.map(t=><option key={t.id} value={t.id}>{t.key} · {t.title}</option>)}</select></label><button className="secondary" onClick={changeDirection}>{vertical?<ArrowRight size={16}/>:<ArrowDown size={16}/>} {vertical?"Horizontal":"Vertical"}</button>{onConnectProposal&&<button className="secondary" aria-pressed={linkMode} onClick={()=>{setLinkMode(v=>!v);setLinkSource("");setLinkError("");}}><Link2 size={16}/> {linkMode?"Cancel linking":"Connect tasks"}</button>}<button className="secondary" onClick={fit}><Maximize2 size={15}/> Fit all</button><button className="secondary" onClick={readCards}>Read cards</button><button className="secondary" onClick={reset}><RotateCcw size={15}/> Reset layout</button></div>}<div className="graph-legend" aria-label="Map legend">
         <span><i className="legend-dot selected"/> Selected</span>
         <span><i className="legend-dot upstream"/> Prerequisite</span>
         <span><i className="legend-dot affected"/> Downstream</span>
@@ -194,7 +210,10 @@ export default function DependencyMap({
           nodeTypes={nodeTypes}
           fitView
           fitViewOptions={{ padding: 0.12, maxZoom: 1.15 }}
-          minZoom={0.2}
+          zoomOnScroll={false}
+          zoomActivationKeyCode={null}
+          preventScrolling={false}
+          minZoom={0.05}
           maxZoom={1.8}
           nodesConnectable={expanded&&linkMode&&Boolean(onConnectProposal)}
           onConnect={connect}
@@ -209,8 +228,8 @@ export default function DependencyMap({
           colorMode="dark"
         >
           <Background color="#263849" gap={22} size={1} />
-          <Controls showInteractive={false} />
-          {expanded&&<MiniMap pannable zoomable className="graph-minimap" nodeColor={node => {
+          <Controls showInteractive={false} fitViewOptions={{padding: .16, maxZoom: 1.15}} />
+          {expanded&&<MiniMap pannable className="graph-minimap" nodeColor={node => {
             const flag = (node.data as TaskNode["data"]).flag;
             return flag === "selected" ? "#32d5b5" : flag === "affected" ? "#e0ad69" : flag === "upstream" ? "#80aaf6" : "#52718a";
           }}/>}
@@ -227,6 +246,9 @@ export default function DependencyMap({
             : graph.edges.length === 0 ? "No links yet — propose a dependency to begin" : "Select any task to explore"}
         </span>
       </div>
+      {expanded && selected && <p className="map-selection" role="status">
+        <strong>{selected.key} · {selected.title}</strong> · {statusLabels[selected.status]}
+      </p>}
       {expanded&&<RiskImpactVisualizer graph={graph} risks={risks} onSelect={focus}/>}
       {expanded&&selected&&<div className="graph-inspector" aria-label="Selected task impact"><div className="graph-inspector-head"><div><span className="section-kicker">SELECTED TASK</span><h3>{selected.key} · {selected.title}</h3><p>{members.find(m=>m.id===selected.owner_id)?.name??"Unassigned"} · {statusLabels[selected.status]??selected.status}</p></div>{onOpenTask&&<button className="secondary" onClick={()=>onOpenTask(selected.id)}>Open task <ArrowUpRight size={16}/></button>}<button className="text-link" onClick={clearSelection}>Clear selection</button></div><div className="graph-impact-columns">{[{title:"Prerequisites",ids:graph.upstream_ids},{title:"Downstream impact",ids:graph.downstream_ids}].map(group=><div key={group.title}><h3>{group.title} · {group.ids.length}</h3>{group.ids.length?group.ids.map(id=>{const task=graph.nodes.find(t=>t.id===id);return task&&<button key={id} onClick={()=>focus(id)}>{task.key} · {task.title}</button>;}):<p>No linked tasks in this direction.</p>}</div>)}</div><p className="field-help">Dragging changes only your temporary visual arrangement, not approved dependencies. Use Propose dependency to change the plan.</p></div>}
       <details className="graph-alternative" open={expanded ? true : undefined}>

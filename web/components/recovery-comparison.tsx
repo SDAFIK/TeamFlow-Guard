@@ -9,8 +9,8 @@ export default function RecoveryComparison({proposal,data}:{proposal:Proposal;da
  // Dependency links are not part of Overview's task snapshot. Do not claim graph validation.
  const render=(field:typeof proposal.actions[number]["field"],v:string|number|null)=>{
   if(v===null)return "Not assigned";
-  if(field==="owner_id"||field==="reviewer_id")return data.members.find(m=>m.id===v)?.name??String(v);
-  if(field==="dependency")return data.tasks.find(t=>t.id===v)?.title??String(v);
+  if(field==="owner_id"||field==="reviewer_id")return data.members.find(m=>m.id===v)?.name??"Member unavailable";
+  if(field==="dependency")return data.tasks.find(t=>t.id===v)?.title??"Task unavailable";
   if(field==="position")return "Position "+(Number(v)+1);
   if(field==="due_at"){const d=new Date(String(v));return Number.isFinite(d.getTime())?d.toLocaleString():String(v);}
   return String(v);
@@ -22,8 +22,8 @@ export default function RecoveryComparison({proposal,data}:{proposal:Proposal;da
   {(result.versionMismatch||proposal.stale)&&<p className="recovery-compare-warning"><AlertTriangle size={16}/>Version mismatch or stale proposal. Refresh and regenerate before relying on the preview.</p>}
   <ol>{result.items.map((item)=><li key={item.index}>
    <div className="recovery-compare-item-head"><strong>{item.taskLabel}</strong><span>{item.field==="dependency"?<GitBranch size={15}/>:<Users size={15}/>} {labels[item.field]}</span></div>
-   <div className="recovery-compare-beforeafter"><div><small>PROPOSAL BEFORE</small><span>{render(item.field,item.before)}</span></div><ArrowRight size={18} aria-hidden="true"/><div><small>PROPOSED AFTER</small><strong>{render(item.field,item.after)}</strong></div></div>
-   {item.matchesCurrent===false&&item.field!=="dependency"&&<p className="recovery-compare-warning">The current saved value differs from the proposal&apos;s before-value.</p>}
+   <div className="recovery-compare-beforeafter"><div><small>ORIGINAL VALUE</small><span>{render(item.field,item.before)}</span></div><ArrowRight size={18} aria-hidden="true"/><div><small>PROPOSED VALUE</small><strong>{render(item.field,item.after)}</strong></div></div>
+   {item.matchesCurrent===false&&item.field!=="dependency"&&<p className="recovery-compare-warning">Saved now · <strong>{item.current === undefined ? "Unavailable" : render(item.field, item.current)}</strong>. This differs from the original value.</p>}
    {item.duplicate&&<p className="recovery-compare-warning">Multiple changes target this same task field.</p>}
    {item.matchesCurrent===null&&item.field!=="dependency"&&<p className="recovery-compare-warning">Task was not found in the current snapshot.</p>}
    {item.field==="dependency"&&<p className="recovery-compare-hint">Dependency change is a proposal only. Existing edges and cycles are checked by the server at approval.</p>}

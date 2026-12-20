@@ -24,6 +24,7 @@ export default function Login({
     [showPassword, setShowPassword] = useState(false);
   const [register,setRegister]=useState(false),[message,setMessage]=useState(initialMessage??"");
   const [forgot,setForgot]=useState(false);
+  const [checkAttempt, setCheckAttempt] = useState(0);
   const [demoAvailable, setDemoAvailable] = useState<boolean | null>(null);
   useEffect(() => {
     const controller = new AbortController();
@@ -31,7 +32,7 @@ export default function Login({
       .then(({available}) => setDemoAvailable(available === true))
       .catch(() => { if (!controller.signal.aborted) setDemoAvailable(false); });
     return () => controller.abort();
-  }, []);
+  }, [checkAttempt]);
   const [navOpen,setNavOpen]=useState(false);
   useEffect(()=>{const nodes=document.querySelectorAll("[data-entry-reveal]");if(window.matchMedia("(prefers-reduced-motion: reduce)").matches||!("IntersectionObserver" in window))return;const observer=new IntersectionObserver(entries=>entries.forEach(entry=>{if(entry.isIntersecting){entry.target.classList.add(styles.revealed);observer.unobserve(entry.target);}}),{threshold:.12});nodes.forEach(node=>{node.classList.add(styles.reveal);observer.observe(node);});return()=>observer.disconnect();},[]);
   useEffect(()=>{if(window.location.hash)window.history.replaceState(null,"",window.location.pathname+window.location.search);},[]);
@@ -79,7 +80,14 @@ export default function Login({
 
           <h1 className={styles.headline}>See what’s blocked.<br/><span>Decide what’s next.</span></h1>
           <p className={styles.copy}>Connect delivery evidence, trace blocked dependencies and compare AI recovery options. Keep your team in control of every important decision.</p>
-          {demoAvailable ? <section className={styles.guestEntry} aria-label="Try the TeamFlow Guard demo"><h2>Explore the demo workspace</h2><p>Try the actual TeamFlow Guard workspace with six fictional teammates, connected tasks, delivery risks and human-approved recovery. No account needed.</p><button type="button" disabled={busy} onClick={()=>void enterDemo()} className={styles.guestButton}>{busy?"Opening workspace…":"Enter Live Demo — No Sign-up"} <ArrowRight size={18}/></button><small>No email · No password · Private temporary demo session</small></section> : <p role="status" className={styles.copy}>{demoAvailable === null ? "Checking guest access…" : "Guest access is currently unavailable."} <Link href="/sample" prefetch={false}>Explore sample workspace</Link> · <a href="#account">Sign in to your account</a></p>}
+          {demoAvailable ? <section className={styles.guestEntry} aria-label="Try the TeamFlow Guard demo"><h2>Explore the demo workspace</h2><p>Try the actual TeamFlow Guard workspace with six fictional teammates, connected tasks, delivery risks and human-approved recovery. No account needed.</p><button type="button" disabled={busy} onClick={()=>void enterDemo()} className={styles.guestButton}>{busy?"Opening workspace…":"Enter Live Demo — No Sign-up"} <ArrowRight size={18}/></button><small>No email · No password · Private temporary demo session</small></section> : <section className={styles.guestEntry}><p role="status">{demoAvailable === null ? "Checking guest access…" : "Guest access is currently unavailable."}</p>
+            {demoAvailable === false && <button type="button" className={styles.guestButton} onClick={() => {
+              setDemoAvailable(null);
+              setCheckAttempt(attempt => attempt + 1);
+            }}>Check live demo again</button>}
+            <Link href="/sample" prefetch={false}>Explore sample workspace</Link>
+            <a href="#account">Sign in to your account</a>
+          </section>}
           <div className={styles.panel} aria-label="Illustrative evidence to decision workflow">
             <div className={styles.panelHeader}><span>Delivery intelligence</span><b>Illustrative flow</b></div>
             <div className={styles.graph}>

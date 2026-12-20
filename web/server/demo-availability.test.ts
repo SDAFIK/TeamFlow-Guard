@@ -37,3 +37,17 @@ it("keeps guest entry unavailable when Auth is healthy but the database is down"
   vi.stubGlobal("fetch", vi.fn().mockResolvedValueOnce(Response.json({ external: { anonymous_users: true }, disable_signup: false })).mockResolvedValueOnce(new Response(null, { status: 503 })));
   expect(await (await GET()).json()).toEqual({ available: false });
 });
+
+it.each([
+  [404, "PGRST202", true, true],
+  [404, "PGRST202", false, false],
+  [404, "PGRST205", true, false],
+  [403, "42501", true, false],
+] as const)("handles database %s %s and anonymous=%s", async (status, code, anonymous, available) => {
+  vi.stubGlobal("fetch", vi.fn()
+    .mockResolvedValueOnce(Response.json({ external: { anonymous_users: anonymous }, disable_signup: false }))
+    .mockResolvedValueOnce(Response.json({ code }, { status })));
+  const result = await (await GET()).json();
+  expect(result.available).toBe(available);
+  if (available) expect(result.check).toBe("auth-only");
+});
