@@ -1,5 +1,6 @@
 "use client";
 import { usePathname, useRouter } from "next/navigation";
+import { evidenceOriginLabel } from "@/domain/evidence-provenance";
 import { useCallback, useEffect, useRef, useState } from "react";
 import {
   LayoutDashboard,
@@ -43,6 +44,7 @@ import {
   type Audit,
   type Integrations,
 } from "@/lib/api";
+import { workspaceRead } from "@/lib/workspace-read";
 import Login from "./login";
 import { IntelligenceCenter } from "./intelligence-center";
 import { DashboardHero, WorkspaceLoader } from "./brand-motion";
@@ -145,7 +147,7 @@ export default function Workspace({ initialRiskId, initialProposalId, confirmati
     [menu, setMenu] = useState(false);
   const [manageTask, setManageTask] = useState<string | null>(null);
   const [demoBusy,setDemoBusy]=useState(false);
-  const [showProductGuide,setShowProductGuide]=useState(true);
+  const [showProductGuide,setShowProductGuide]=useState(false);
   const [personalDemoBusy,setPersonalDemoBusy]=useState(false);
   const [resetDemoOpen,setResetDemoOpen]=useState(false);
   const [resetDemoName,setResetDemoName]=useState("");
@@ -169,31 +171,61 @@ export default function Workspace({ initialRiskId, initialProposalId, confirmati
     [filter, setFilter] = useState("all"),
     [board, setBoard] = useState(true);
   const navRef = useRef<HTMLElement>(null);
+  const scope = useRef<{user:string; project:string; role:string} | null>(null);
+  const reading = useRef(false);
   const loadSequence = useRef(0);
+  const [loadFailure, setLoadFailure] = useState<{stage:string; id?:string} | null>(null);
   const load = useCallback(async (id?: string, selected?: string) => {
     const request = ++loadSequence.current;
+    reading.current = true;
+    function clearSnapshot() {
+      scope.current = null;
+      setData(null); setGraph(null); setRisks([]); setProposals([]); setAudit([]);
+      setIntegrations(null); setSyncTime(null); setSyncWarning(false);
+      setRiskId(null); setTaskId(null); setProposalId(null); setReceipt(null);
+      setManageTask(null); setDependencyDialog(false); setDemo(false);
+      setNotice(""); setError(""); setWorkspacePicker(false); setArchivedOpen(false);
+    }
+    let stage = "session";
+    let targetId = id;
     try {
-      const me = await api<Person>("/me");
-      const list = await api<Project[]>("/projects");
+      const me = await workspaceRead<Person>("/me");
+      if (request !== loadSequence.current) return;
+      if (scope.current && scope.current.user !== me.id) {
+        clearSnapshot();
+        setProjects([]); setArchivedProjects([]); id = undefined; targetId = undefined;
+      }
+      setUser(me);
+      stage = "workspace list";
+      const list = await workspaceRead<Project[]>("/projects");
       if (request !== loadSequence.current) return;
       const saved=localStorage.getItem(`teamflow.workspace.${me.id}`);
       const active=list.filter(p=>!p.archived_at);
       const target = (id&&active.some(p=>p.id===id)?id:undefined) ?? (active.some(p=>p.id===saved)?saved:undefined) ?? active[0]?.id;
-      setProjects(active);setArchivedProjects(list.filter(p=>Boolean(p.archived_at)));setUser(me);
+      const role = active.find(p => p.id === target)?.role;
+      if (scope.current && (scope.current.project !== target || scope.current.role !== role)) clearSnapshot();
+      setProjects(active);setArchivedProjects(list.filter(p=>Boolean(p.archived_at)));
       if (target) {
+        targetId = target;
+        stage = "workspace data";
         const base = `/projects/${target}`;
-        const [overview, g, r, p, a, i] = await Promise.all([
-          api<Overview>(base + "/dashboard"),
-          api<Graph>(
-            base + "/dependencies" + (selected && target===id ? `?selected=${selected}` : ""),
-          ),
-          api<Risk[]>(base + "/risks"),
-          api<Proposal[]>(base + "/proposals"),
-          api<Audit[]>(base + "/audit"),
-          api<Integrations>(base + "/integrations"),
-        ]);
+        const selection = selected && target === id ? "&selected=" + encodeURIComponent(selected) : "";
+        type Snapshot = { overview: Overview; graph: Graph; risks: Risk[]; proposals: Proposal[]; audit: Audit[]; integrations: Integrations };
+        const response = await workspaceRead<Snapshot | Overview>(base + "/dashboard?include=workspace" + selection);
+        // The legacy API ignores include and returns only an overview.
+        const [overview, g, r, p, a, i] = "overview" in response
+          ? [response.overview, response.graph, response.risks, response.proposals, response.audit, response.integrations] as const
+          : await Promise.all([
+              response,
+              workspaceRead<Graph>(base + "/dependencies" + selection.replace("&", "?")),
+              workspaceRead<Risk[]>(base + "/risks"),
+              workspaceRead<Proposal[]>(base + "/proposals"),
+              workspaceRead<Audit[]>(base + "/audit"),
+              workspaceRead<Integrations>(base + "/integrations"),
+            ]);
         if (request !== loadSequence.current) return;
         localStorage.setItem(`teamflow.workspace.${me.id}`,target);
+        scope.current = {user:me.id, project:target, role:overview.project.role};
         setData(overview);
         setGraph(g);
         setRisks(r);
@@ -205,15 +237,24 @@ export default function Workspace({ initialRiskId, initialProposalId, confirmati
         localStorage.removeItem(`teamflow.workspace.${me.id}`);
         setData(null);setGraph(null);setRisks([]);setProposals([]);setAudit([]);setIntegrations(null);setSyncTime(null);setSyncWarning(false);
       }
+      setLoadFailure(null);
       setError("");
     } catch (e) {
       if (request !== loadSequence.current) return;
+      if (e instanceof ApiError && [401,403,404].includes(e.status)) {
+        clearSnapshot(); setProjects([]); setArchivedProjects([]);
+      }
       if (e instanceof ApiError && e.status === 401) {
+        setLoadFailure(null);
         setUser(null);
         setData(null);
-      } else {setError((e as Error).message);setSyncWarning(true);}
+      } else {
+        setLoadFailure({ stage, id: targetId });
+        setSyncWarning(true);
+        console.warn("Workspace read failed", stage, e instanceof ApiError ? e.status : "network");
+      }
     } finally {
-      if (request === loadSequence.current) setBusy(false);
+      if (request === loadSequence.current) { reading.current = false; setBusy(false); }
     }
   }, []);
   useEffect(() => {
@@ -221,6 +262,19 @@ export default function Workspace({ initialRiskId, initialProposalId, confirmati
     // eslint-disable-next-line react-hooks/set-state-in-effect
     void load();
   }, [load]);
+  const lastPath = useRef(pathname);
+  useEffect(() => {
+    if (lastPath.current === pathname) return;
+    lastPath.current = pathname;
+    const heading = document.querySelector<HTMLElement>("#main h1");
+    heading?.focus({preventScroll:true});
+    window.scrollTo({top:0,behavior:"instant"});
+  }, [pathname]);
+  useEffect(() => {
+    function resetFilters() { setQuery(""); setFilter("all"); setMenu(false); }
+    window.addEventListener("popstate", resetFilters);
+    return () => window.removeEventListener("popstate", resetFilters);
+  }, []);
   const activeWorkspaceId = data?.project.id;
   const selectedGraphTask = graph?.selected_task_id ?? undefined;
   const activeUserId = user?.id;
@@ -228,7 +282,7 @@ export default function Workspace({ initialRiskId, initialProposalId, confirmati
     if(!activeUserId||!activeWorkspaceId||archivedOpen||resetDemoOpen||personalDemoBusy||taskId||riskId||proposalId||manageTask||workspaceSetup||dependencyDialog||demo||receipt||view==='settings')return;
     let refreshing = false;
     const channel=typeof BroadcastChannel!=="undefined"?new BroadcastChannel("teamflow.workspace.sync"):null;
-    const update=()=>{if(document.visibilityState==='visible' && !refreshing) {
+    const update=()=>{if(document.visibilityState==='visible' && !refreshing && !reading.current) {
       refreshing=true;
       void load(activeWorkspaceId,selectedGraphTask).finally(()=>{refreshing=false;});
     }};
@@ -274,7 +328,7 @@ export default function Workspace({ initialRiskId, initialProposalId, confirmati
   }, [menu]);
   async function refresh() {
     setBusy(true);
-    await load(data?.project.id, graph?.selected_task_id ?? undefined);
+    await load(loadFailure?.id ?? data?.project.id, graph?.selected_task_id ?? undefined);
     if(data?.project.id&&typeof BroadcastChannel!=="undefined"){const channel=new BroadcastChannel("teamflow.workspace.sync");channel.postMessage(data.project.id);channel.close();}
   }
   function openWorkspaceSetup(mode:'create'|'join'='create') {
@@ -287,7 +341,9 @@ export default function Workspace({ initialRiskId, initialProposalId, confirmati
   function navigate(next: View) {
     setWorkspacePicker(false);
     if(next!=="settings")setSettingsFocus(null);
-    router.push(next === "team" ? "/capacity" : `/${next}`);
+    const destination = next === "team" ? "/capacity" : "/" + next;
+    // Sibling pages render this same client workspace. Keep its authorized snapshot.
+    if (destination !== pathname) window.history.pushState(null, "", destination);
     setMenu(false);
     setQuery("");
     setFilter("all");
@@ -310,7 +366,10 @@ export default function Workspace({ initialRiskId, initialProposalId, confirmati
   function switchWorkspace(id:string){
     setWorkspacePicker(false);
     setTaskId(null);setRiskId(null);setProposalId(null);setManageTask(null);setDependencyDialog(false);setDemo(false);setReceipt(null);
+    if (user) localStorage.setItem(`teamflow.workspace.${user.id}`, id);
     setBusy(true);
+    setData(null);
+    setLoadFailure(null);
     navigate("overview");
     void load(id);
   }
@@ -356,14 +415,17 @@ export default function Workspace({ initialRiskId, initialProposalId, confirmati
   }
   async function enterGuestDemo(){
     const result=await api<{id:string}>("/auth/demo",{method:"POST",body:JSON.stringify({})});
-    setBusy(true);navigate("overview");await load(result.id);
-    setNotice("Welcome to the actual TeamFlow Guard demo. Explore TIC Intelligence and Gemini recovery, then approve a plan yourself.");
+    setBusy(true);
+    setLoadFailure(null);
+    if (pathname === "/overview") await load(result.id);
+    else router.replace("/overview");
   }
   async function logout() {
     try {
       await api("/auth/logout", { method: "POST" });
       loadSequence.current++;
       setUser(null);
+      setLoadFailure(null);
       setData(null);setProjects([]);setArchivedProjects([]);setArchivedOpen(false);
       setMenu(false);
       router.push("/login");
@@ -371,17 +433,30 @@ export default function Workspace({ initialRiskId, initialProposalId, confirmati
       setError((e as Error).message);
     }
   }
-  if (busy && !user)
+  if (busy && !data && !projects.length && !loadFailure)
     return (
       <WorkspaceLoader/>
     );
-  if (!user) return <Login onLogin={() => load()} onDemo={enterGuestDemo} initialMessage={confirmationCheck?"If your email was confirmed, sign in with your email and password. Otherwise request a fresh confirmation link.":""} initialError={error || (confirmationFailed?"Email link could not be completed. If your account is verified, sign in or request a fresh password reset. Otherwise request a fresh confirmation and reopen your team invitation after signing in.":"")} />;
+  if (loadFailure && !data && !projects.length && (user || (pathname !== "/login" && pathname !== "/"))) {
+    return <main id="main" className="login-page" aria-busy={busy}>
+      <section className="panel settings-panel workspace-retry">
+        <h1>We couldn&apos;t open this workspace.</h1>
+        <p role="alert">We couldn&apos;t load your {loadFailure.stage}. Retry to reconnect with your current session.</p>
+        <button className="primary" disabled={busy} onClick={refresh}>
+          {busy ? "Reconnecting…" : "Retry workspace"}
+        </button>
+        <a href="/sample">Explore the read-only sample</a>
+      </section>
+    </main>;
+  }
+  if (!user) return <Login key={loadFailure?.stage} onLogin={() => load()} onDemo={enterGuestDemo} initialMessage={confirmationCheck?"If your email was confirmed, sign in with your email and password. Otherwise request a fresh confirmation link.":""} initialError={error || (loadFailure ? "Unable to check your session. Try signing in again shortly." : "") || (confirmationFailed?"Email link could not be completed. If your account is verified, sign in or request a fresh password reset. Otherwise request a fresh confirmation and reopen your team invitation after signing in.":"")} />;
   const activeRisks = risks.filter((r) => r.active).sort((a,b)=>Number(a.stale_evidence)-Number(b.stale_evidence)||b.affected_task_ids.length-a.affected_task_ids.length||({high:3,medium:2,low:1}[b.severity]??0)-({high:3,medium:2,low:1}[a.severity]??0)),
     pending = proposals.filter((p) => p.status === "pending"),
     ready = pending.filter((p) => !p.stale);
   const lead = data?.project.role === "lead";
   const decisionStats = decisionCounts(proposals);
-  const visibleProposals = proposals.filter(p => matchesDecisionFilter(p, filter as DecisionFilter));
+  const visibleProposals = proposals.filter(p => matchesDecisionFilter(p, filter as DecisionFilter))
+    .sort((a,b) => Number(b.status === "pending" && !b.stale) - Number(a.status === "pending" && !a.stale));
   const currentTask = data?.tasks.find((t) => t.id === taskId),
     currentRisk = risks.find((r) => r.id === riskId),
     currentProposal = proposals.find((p) => p.id === proposalId);
@@ -390,14 +465,20 @@ export default function Workspace({ initialRiskId, initialProposalId, confirmati
         (filter === "all" || (filter === "attention" ? needsAttention(t) : t.status === filter)) &&
         `${t.title} ${t.key}`.toLowerCase().includes(query.toLowerCase()),
     ) ?? []);
-  const shownRisks = risks.filter(
+  function assignment(taskId?: string | null) {
+    const task = data?.tasks.find(t => t.id === taskId);
+    if (!task) return taskId ? "Task unavailable" : "No linked task";
+    const owner = data?.members.find(m => m.id === task.owner_id);
+    return task.key + " · " + task.title + " · " + (owner?.name ?? (task.owner_id ? "Owner unavailable" : "Unassigned"));
+  }
+  const shownRisks = (filter === "resolved" ? risks : activeRisks).filter(
     (r) =>
       (filter === "all"
         ? r.active
         : filter === "resolved"
           ? !r.active
           : r.active && (r.severity === filter || r.evidence.kind === filter)) &&
-      `${r.evidence.title} ${r.reason}`
+      `${r.evidence.title} ${r.reason} ${assignment(r.evidence.task_id)}`
         .toLowerCase()
         .includes(query.toLowerCase()),
   );
@@ -433,6 +514,7 @@ export default function Workspace({ initialRiskId, initialProposalId, confirmati
     pendingDecisions: ready.length,
   }) : null;
   const progress = getDeliveryProgress({ total: data?.counts.total ?? 0, done: data?.counts.done ?? 0 });
+  const nextRisk = focus?.kind === "risk" ? activeRisks[0] : undefined;
   function openFocus() {
     if (!focus) return;
     switch (focus.kind) {
@@ -605,6 +687,10 @@ export default function Workspace({ initialRiskId, initialProposalId, confirmati
           </div>
         </header>
         <main id="main" tabIndex={-1} aria-busy={busy}>
+          {loadFailure && data && <div className="error" role="alert">
+            Couldn&apos;t refresh {loadFailure.stage}. Showing potentially stale data from {syncTime ? new Date(syncTime).toLocaleString() : "the last successful refresh"}.
+            <button disabled={busy} onClick={refresh}>Retry workspace</button>
+          </div>}
           {error && (
             <div className="error" role="alert">
               {error}
@@ -624,11 +710,11 @@ export default function Workspace({ initialRiskId, initialProposalId, confirmati
               </button>
             </div>
           )}
-          {!data || !graph || !integrations ? (
+          {busy && !data ? <section className="panel settings-panel" role="status">Opening workspace…</section> : !data || !graph || !integrations ? (
             projects.length ? (
               <section className="panel settings-panel" aria-label="Workspace unavailable">
                 <h1>We couldn&apos;t open this workspace.</h1>
-                <p>Your projects are still listed. Retry loading the selected workspace; no changes have been made.</p>
+                <p>Your projects are still listed. Retry loading the selected workspace.</p>
                 <button className="primary" disabled={busy} onClick={refresh}>Retry workspace</button>
               </section>
             ) : (
@@ -642,7 +728,7 @@ export default function Workspace({ initialRiskId, initialProposalId, confirmati
                     {data.project.name.toUpperCase()}
                     {data.is_demo&&<span className="demo-badge">DEMO WORKSPACE</span>}
                   </div>
-                  <h1>{titles[view][0]}</h1>
+                  <h1 tabIndex={-1}>{titles[view][0]}</h1>
                   <p>{titles[view][1]}</p>
                 </div>
                 <div className="heading-actions">
@@ -668,7 +754,7 @@ export default function Workspace({ initialRiskId, initialProposalId, confirmati
               <div className="context-line">
                 <span>
                   <i className="live-dot" />
-                  Stored in PostgreSQL
+                  {syncWarning ? "Refresh failed" : busy ? "Refreshing…" : syncTime ? "Synced " + new Date(syncTime).toLocaleTimeString() : "Waiting for sync"}
                 </span>
                 <span>Plan v{data.plan_version}</span>
                 {data.fixture_label&&<span>{data.fixture_label}</span>}
@@ -683,6 +769,24 @@ export default function Workspace({ initialRiskId, initialProposalId, confirmati
                 {view === "intelligence" && <IntelligenceCenter key={data.project.id} workspace={data.project.id} onRisk={id=>setRiskId(id)} isDemo={Boolean(data.is_demo)} canRehearse={lead} aiConfigured={Boolean(integrations.ai_configured)} onRisks={()=>navigate("risks")} onDemo={()=>void openPersonalDemo()} onFreshDemo={freshAIRehearsal} demoBusy={demoBusy}/>}
                 {view === "overview" && (
                   <>
+                    <section className="recovery-focus" aria-label="Your next action">
+                      <div className="recovery-focus-copy">
+                        <span className="section-kicker">{focus?.eyebrow}</span>
+                        <h2>{nextRisk?.evidence.title ?? focus?.heading}</h2>
+                        <p>{nextRisk?.reason ?? focus?.description}</p>
+                        {nextRisk && <p className="focus-source">{assignment(nextRisk.evidence.task_id)} · {evidenceOriginLabel(nextRisk.evidence.origin)} · {nextRisk.stale_evidence ? "Stale evidence — refresh before deciding" : nextRisk.severity + " severity"}</p>}
+                        <div className="dialog-actions">
+                          <button className="primary" onClick={openFocus}>{nextRisk ? "Trace impact" : focus?.action}<ArrowRight size={17}/></button>
+                          {ready.length > 0 && <button className="secondary" onClick={() => navigate("decisions")}>Open decision inbox</button>}
+                          {lead && data.is_demo && <button className="text-link" onClick={() => setDemo(true)}>Try a labeled demo scenario</button>}
+                        </div>
+                      </div>
+                      <div className="journey-explainer">
+                        <JourneySteps current={focus?.kind === "decision" ? 2 : 0}/>
+                        <p>Evidence starts the conversation. Your team reviews the impact. <strong>Only people approve changes.</strong></p>
+                      </div>
+                    </section>
+
                     <DashboardHero demoAction={data.is_demo&&lead?"Replay demo scenario":personalDemoBusy?"Opening demo…":"Open personal demo"} onDemo={()=>{if(data.is_demo&&lead){setDemo(true);return;}void openPersonalDemo();}} onGithub={()=>data.personal_demo?navigate("risks"):openConnections("github")} githubLinked={Boolean(integrations.github_repository)} personalDemo={data.personal_demo}/>
                     <section className="stats premium-stats" aria-label="Delivery statistics">
                       {[
@@ -698,11 +802,12 @@ export default function Workspace({ initialRiskId, initialProposalId, confirmati
                       {data.is_demo&&<button onClick={()=>setDemo(true)} disabled={!lead}><span className="connection-icon"><Play size={23}/></span><span><strong>Guided demo</strong><small>{lead?"Replay a sample with your team":"Ask a workspace lead to replay"}</small></span><ArrowUpRight size={18}/></button>}
                     </section>
                     <div className="premium-overview-grid">
-                      <DependencyMap key={data.project.id} graph={graph} risks={risks} members={data.members} onSelect={selectTask} onOpen={()=>navigate("dependencies")}/>
+                      <OverviewMapPlaceholder>
+                        <DependencyMap key={data.project.id} graph={graph} risks={risks} members={data.members} onSelect={selectTask} onOpen={()=>navigate("dependencies")}/>
+                      </OverviewMapPlaceholder>
                       <section className="panel premium-risk-insights" aria-label="Risk insights">
                         <div className="panel-head"><div><span className="section-kicker">DELIVERY INTELLIGENCE</span><h2>Risk insights</h2></div><button className="text-link" onClick={()=>navigate("risks")}>View all <ArrowRight size={15}/></button></div>
                         {activeRisks.length?<div className="premium-risk-list">{activeRisks.slice(0,3).map(r=><RiskRow key={r.id} risk={r} onClick={()=>setRiskId(r.id)}/>)}</div>:<div className="premium-clear"><ShieldCheck size={28}/><strong>No active risk signals</strong><p>New evidence will appear here when a risk rule is met.</p></div>}
-                        <div className="premium-recommendation"><Sparkles size={21}/><div><strong>Recommended next step</strong><p>{focus?.description}</p><button className="secondary" onClick={openFocus}>{focus?.action} <ArrowRight size={15}/></button></div></div>
                         <p className="premium-approval-note"><ShieldCheck size={15}/> Human approval required for plan changes.</p>
                       </section>
                       <DashboardTeam data={data} onManage={()=>navigate("team")} onInvite={()=>openConnections("team")}/>
@@ -756,23 +861,6 @@ export default function Workspace({ initialRiskId, initialProposalId, confirmati
                         onOpenRisks={()=>navigate('risks')}
                       />
                     )}
-                    <section className="recovery-focus" aria-label="Your next action">
-                      <div className="recovery-focus-copy">
-                        <span className="section-kicker">{focus?.eyebrow}</span>
-                        <h2>{focus?.heading}</h2>
-                        <p>{focus?.description}</p>
-                        <div className="dialog-actions">
-                          <button className="primary" onClick={openFocus}>{focus?.action}<ArrowRight size={17}/></button>
-                          {ready.length > 0 && <button className="secondary" onClick={() => navigate("decisions")}>Open decision inbox</button>}
-                          {lead && data.is_demo && <button className="text-link" onClick={() => setDemo(true)}>Try a labeled demo scenario</button>}
-                        </div>
-                      </div>
-                      <div className="journey-explainer">
-                        <JourneySteps current={focus?.kind === "decision" ? 2 : 0}/>
-                        <p>Evidence starts the conversation. Your team reviews the impact. <strong>Only people approve changes.</strong></p>
-                      </div>
-                    </section>
-
                     <div className="lower-grid">
                       <section className="panel">
                         <div className="panel-head">
@@ -847,16 +935,7 @@ export default function Workspace({ initialRiskId, initialProposalId, confirmati
                 )}
                 {view === "risks" && (
                   <>
-                  <section className="risk-command" aria-label="Risk protection overview">
-                    <div className="risk-command-intro"><span className="section-kicker">DELIVERY INTELLIGENCE</span><h2>See the impact. Protect the plan.</h2><p>Verified signals, mapped work and human-reviewed recovery.</p></div>
-                    <div className="risk-command-metrics">
-                      <div><TriangleAlert size={19}/><strong>{activeRisks.length}</strong><span>Active risks</span></div>
-                      <div><GitBranch size={19}/><strong>{new Set(activeRisks.flatMap(r=>r.affected_task_ids)).size}</strong><span>Affected tasks</span></div>
-                      <div><ShieldCheck size={19}/><strong>{activeRisks.filter(r=>r.evidence.origin==="github").length}</strong><span>GitHub signals</span></div>
-                    </div>
-                    <p className="risk-command-note">A passing CI run resolves its matching CI signal, not every project risk. Plan changes require approval.</p>
-                  </section>
-                  <section className="panel">
+                  <section className="panel triage" aria-label="Risk protection overview">
                     <div className="panel-head">
                       <div>
                         <h2>
@@ -865,7 +944,7 @@ export default function Workspace({ initialRiskId, initialProposalId, confirmati
                             {activeRisks.length} active
                           </span>
                         </h2>
-                        <p>Deterministic rules. Inspectable source records.</p>
+                        <p>Check the source with the owner. A workaround can protect the plan while the underlying issue stays open.</p>
                       </div>
                       <button type="button" className="secondary" onClick={exportVisibleIncidents} disabled={!shownRisks.length} title="Download currently filtered risk evidence, linked proposals and task keys. Fictional demos are labeled.">
                         <Download size={16}/> Export visible risks (CSV)
@@ -885,21 +964,38 @@ export default function Workspace({ initialRiskId, initialProposalId, confirmati
                         <option value="all">Active risks</option>
                         <option value="high">High severity</option>
                         <option value="medium">Medium severity</option>
-                        <option value="resolved">Resolved risks</option>
+                        <option value="resolved">Inactive signals</option>
                         <option value="ci_failure">CI failures</option>
                         <option value="dependency">Dependency cascades</option>
                         <option value="review_delay">PR review delays</option>
                         <option value="capacity">Voluntary capacity</option>
                       </select>
                     </div>
-                    <div className="risk-feed">
-                      {shownRisks.map((r) => (
-                        <RiskRow
-                          key={r.id}
-                          risk={r}
-                          onClick={() => setRiskId(r.id)}
-                        />
-                      ))}
+                    {risks.some(r=>!r.active && r.evidence.origin === "github" && r.evidence.kind === "review_delay" && r.uncertain_history) &&
+                      <p className="warning">GitHub review history is incomplete. Check inactive signals and refresh the source before deciding.</p>}
+                    <div className="signal-list">
+                      {shownRisks.map(r => {
+                        const review = ready.find(p => p.risk_id === r.id);
+                        return <article className="signal-item" key={r.id}>
+                          <div>
+                            <div className="signal-title"><Badge value={r.active ? r.severity : "inactive"}/><h3>{r.evidence.title}</h3></div>
+                            <p>{assignment(r.evidence.task_id)}</p>
+                            <p className="signal-meta">{evidenceOriginLabel(r.evidence.origin)} · <time dateTime={r.evidence.observed_at}>{new Date(r.evidence.observed_at).toLocaleString()}</time>
+                              {r.stale_evidence && <strong> · Verify stale evidence</strong>}
+                            </p>
+                            <details>
+                              <summary>Why this matters · {r.affected_task_ids.length} downstream</summary>
+                              <p>{r.reason}</p>
+                              {r.evidence.detail && <p>{r.evidence.detail}</p>}
+                              {!!r.affected_task_ids.length && <ul>{r.affected_task_ids.map(id => <li key={id}>{assignment(id)}</li>)}</ul>}
+                              {review && <button className="text-link" onClick={()=>setProposalId(review.id)}>Review proposal · {review.title}</button>}
+                            </details>
+                          </div>
+                          <button className="secondary" onClick={() => setRiskId(r.id)}>
+                            {!r.active ? "View evidence" : r.stale_evidence ? "Check source" : "Trace impact"} <ChevronRight size={16}/>
+                          </button>
+                        </article>;
+                      })}
                     </div>
                     {!shownRisks.length && (
                       <Empty
@@ -1121,6 +1217,7 @@ export default function Workspace({ initialRiskId, initialProposalId, confirmati
                             </span>
                             <div>
                               <strong>{p.title}</strong>
+                              <p>{assignment(p.actions[0]?.task_id)} · {p.status !== "pending" ? "View decision" : p.stale ? "Recheck plan" : lead ? "Review changes" : "Awaiting lead review"}</p>
                               <p>
                                 {p.actions.length} changes ·{" "}
                                 {p.source === "rules"
@@ -1324,6 +1421,7 @@ export default function Workspace({ initialRiskId, initialProposalId, confirmati
         <RiskDialog
           key={currentRisk.id}
           risk={currentRisk}
+          members={data.members}
           tasks={data.tasks}
           integrations={integrations}
           readOnly={data.project.role === "viewer"}
@@ -1345,7 +1443,7 @@ export default function Workspace({ initialRiskId, initialProposalId, confirmati
             await refresh();
             setReceipt({title:currentProposal.title,decision,workspace:data.project.id,proposal:currentProposal.id});
             setNotice(
-              "Decision recorded. The current plan and audit log are up to date.",
+              "Decision recorded. Check the refreshed plan and history.",
             );
           }}
         />
@@ -1412,6 +1510,24 @@ function SearchInput({
     </label>
   );
 }
+// Keep layout work for the optional overview graph off the initial mobile path.
+function OverviewMapPlaceholder({children}: {children: React.ReactNode}) {
+  const placeholder = useRef<HTMLDivElement>(null);
+  const [visible, setVisible] = useState(false);
+  useEffect(() => {
+    const target = placeholder.current;
+    if (!target || visible || typeof IntersectionObserver === "undefined") return;
+    const observer = new IntersectionObserver(entries => {
+      if (entries.some(entry => entry.isIntersecting)) setVisible(true);
+    }, {rootMargin:"200px"});
+    observer.observe(target);
+    return () => observer.disconnect();
+  }, [visible]);
+  if (visible) return children;
+  return <div className="panel overview-map-placeholder" ref={placeholder}>
+    <button className="secondary" onClick={()=>setVisible(true)}>Show dependency map</button>
+  </div>;
+}
 function RiskRow({ risk, onClick }: { risk: Risk; onClick: () => void }) {
   return (
     <button className="risk-row" onClick={onClick}>
@@ -1422,9 +1538,7 @@ function RiskRow({ risk, onClick }: { risk: Risk; onClick: () => void }) {
         <strong>{risk.evidence.title}</strong>
         <p>
           {risk.affected_task_ids.length} downstream tasks ·{" "}
-          {risk.evidence.origin === "replay"
-            ? "Replayed sample"
-            : risk.evidence.origin}{" "}
+          {evidenceOriginLabel(risk.evidence.origin)}{" "}
           ·{" "}
           {new Date(risk.evidence.observed_at).toLocaleTimeString([], {
             hour: "2-digit",
@@ -1433,7 +1547,7 @@ function RiskRow({ risk, onClick }: { risk: Risk; onClick: () => void }) {
           {risk.stale_evidence ? " · Evidence needs refresh" : ""}
         </p>
       </div>
-      <Badge value={risk.active ? risk.severity : "resolved"} />
+      <Badge value={risk.active ? risk.severity : "inactive"} />
       <ChevronRight size={16} />
     </button>
   );

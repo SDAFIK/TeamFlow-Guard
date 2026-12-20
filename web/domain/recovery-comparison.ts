@@ -2,7 +2,7 @@
 export type ComparisonAction = {task_id:string;field:"owner_id"|"reviewer_id"|"priority"|"position"|"due_at"|"dependency";before:string|number|null;after:string|number};
 export type ComparisonTask = {id:string;key:string;title:string;owner_id:string;reviewer_id:string|null;priority:string;position:number;due_at?:string|null};
 export type ComparisonEdge = {predecessor_id:string;successor_id:string};
-export type ComparisonItem = {index:number;taskId:string;taskLabel:string;field:ComparisonAction["field"];before:string|number|null;after:string|number;matchesCurrent:boolean|null;dependencyAlreadySaved:boolean;duplicate:boolean;note:string};
+export type ComparisonItem = {index:number;taskId:string;taskLabel:string;field:ComparisonAction["field"];before:string|number|null;after:string|number;current:string|number|null|undefined;matchesCurrent:boolean|null;dependencyAlreadySaved:boolean;duplicate:boolean;note:string};
 export function compareRecovery(tasks:readonly ComparisonTask[],edges:readonly ComparisonEdge[]|null,actions:readonly ComparisonAction[],baseVersion:number,currentVersion:number) {
  const byId=new Map(tasks.map(t=>[t.id,t]));const seen=new Set<string>();
  const items:ComparisonItem[]=actions.map((action,index)=>{
@@ -20,7 +20,8 @@ export function compareRecovery(tasks:readonly ComparisonTask[],edges:readonly C
    }
   }
   const note=!task?"Task not found in current snapshot":duplicate?"Multiple actions target the same field":existing?"Dependency already exists":matchesCurrent===false?"Saved value differs from proposal before-value":"Review proposed change";
-  return {index,taskId:action.task_id,taskLabel:task?task.key+" · "+task.title:"Task unavailable",field:action.field,before:action.before,after:action.after,matchesCurrent,dependencyAlreadySaved:Boolean(existing),duplicate,note};
+  const current = action.field === "dependency" ? undefined : task?.[action.field];
+  return {current,index,taskId:action.task_id,taskLabel:task?task.key+" · "+task.title:"Task unavailable",field:action.field,before:action.before,after:action.after,matchesCurrent,dependencyAlreadySaved:Boolean(existing),duplicate,note};
  });
  return {items,versionMismatch:baseVersion!==currentVersion,needsReview:baseVersion!==currentVersion||items.some(i=>i.matchesCurrent!==true||i.duplicate||i.dependencyAlreadySaved),changedTasks:new Set(actions.map(a=>a.task_id)).size,dependencyChanges:items.filter(i=>i.field==="dependency").length,assignmentChanges:items.filter(i=>i.field==="owner_id"||i.field==="reviewer_id").length};
 }

@@ -1,0 +1,21 @@
+name: Live demo readiness
+on:
+  schedule:
+    - cron: '17 */6 * * *'
+  workflow_dispatch:
+permissions: {}
+jobs:
+  check:
+    if: github.repository == 'SDAFIK/TeamFlow-Guard' && github.event.repository.private == false
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - name: Check public guest readiness twice before failing
+        shell: bash
+        run: |
+          for attempt in 1 2; do
+            if curl --silent --show-error --fail --max-time 10 https://teamflow-guard.vercel.app/api/auth/demo-availability | jq -e '.available == true' >/dev/null; then exit 0; fi
+            if [ "$attempt" = 1 ]; then sleep 30; fi
+          done
+          echo "::error::Live guest readiness failed twice. Check production Supabase status and verify guest entry after recovery."
+          exit 1

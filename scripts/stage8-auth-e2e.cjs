@@ -109,7 +109,7 @@ async function event(payload,valid=true,type="workflow_run",delivery=randomUUID(
     const id=projects[0].id;const data=await call(page,"/projects/"+id+"/dashboard");
     assert.equal(data.members.length,6);assert.equal(data.tasks.length,10);
     assert.equal(await page.locator("select#project").inputValue(),id);
-    await page.getByRole("region",{name:"Interactive product guide"}).waitFor();
+    await page.getByRole("button",{name:"Show interactive guide",exact:true}).click();
     const guide=page.getByRole("region",{name:"Interactive product guide"});
     await guide.getByRole("heading",{name:"Explore the problem. Understand the solution."}).waitFor();
     assert.equal(await guide.getByRole("button",{name:/^[1-6] · /}).count(),6);
@@ -209,10 +209,10 @@ async function event(payload,valid=true,type="workflow_run",delivery=randomUUID(
   assert.ok(risk.affected_task_ids.includes(next.id));
   await ownerPage.goto(BASE+"/risks");
   await ownerPage.getByRole("region",{name:"Risk protection overview"}).waitFor();
-  await ownerPage.locator(".risk-feed").getByText("CI run #701: failure",{exact:true}).waitFor();
+  await ownerPage.getByRole("region",{name:"Risk protection overview"}).getByText("CI run #701: failure",{exact:true}).waitFor();
   await memberPage.goto(BASE+"/risks");
   await memberPage.getByRole("region",{name:"Risk protection overview"}).waitFor();
-  await memberPage.locator(".risk-feed").getByText("CI run #701: failure",{exact:true}).waitFor();
+  await memberPage.getByRole("region",{name:"Risk protection overview"}).getByText("CI run #701: failure",{exact:true}).waitFor();
   assert.equal(await memberPage.evaluate(()=>document.documentElement.scrollWidth>innerWidth+1),false);
   const options=await call(ownerPage,"/risks/"+risk.id+"/recovery-options");
   assert.ok(options.options.some(o=>o.id==="priority"));
@@ -255,7 +255,7 @@ async function event(payload,valid=true,type="workflow_run",delivery=randomUUID(
   for(const page of [ownerPage,memberPage]){
     await page.goto(BASE+"/risks");
     await page.getByRole("region",{name:"Risk protection overview"}).waitFor();
-    await page.locator(".risk-feed").getByText("PR #7 review: waiting",{exact:true}).waitFor();
+    await page.getByRole("region",{name:"Risk protection overview"}).getByText("PR #7 review: waiting",{exact:true}).waitFor();
     assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth+1),false);
   }
   const reviewOptions=await call(ownerPage,"/risks/"+reviewRisk.id+"/recovery-options");

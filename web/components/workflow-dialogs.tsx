@@ -229,6 +229,7 @@ export function TaskDialog({
   );
 }
 export function RiskDialog({
+  members,
   risk,
   tasks,
   integrations,
@@ -237,6 +238,7 @@ export function RiskDialog({
   onProposal,
 }: {
   risk: Risk;
+  members: Overview["members"];
   tasks: Task[];
   integrations: Integrations;
   readOnly?: boolean;
@@ -251,6 +253,12 @@ export function RiskDialog({
   const [compareEngines,setCompareEngines]=useState(false);
   const [engineResults,setEngineResults]=useState<{rules?:Proposal;ai?:Proposal}>({});
   const aiProviderName=integrations.ai_provider==="openai"?"OpenAI":"Gemini";
+  function describe(action: Action, value: Action["before"] | Action["after"]) {
+    if (value == null) return "Not assigned";
+    if (action.field === "owner_id" || action.field === "reviewer_id") return members.find(m=>m.id===value)?.name ?? "Member unavailable";
+    if (action.field === "dependency") return tasks.find(t=>t.id===value)?.title ?? "Task unavailable";
+    return String(value);
+  }
   async function compare() {
     setPending('options');setError('');
     try { const result=await api<{options:RecoveryOption[];simulations?:RecoverySimulation[]}>(`/risks/${risk.id}/recovery-options`);setOptions(result.options);setSimulations(result.simulations??[]);setStage('compare'); }
@@ -262,11 +270,13 @@ export function RiskDialog({
     try {
       const result = await api<Proposal>(
         `/risks/${risk.id}/analyze?mode=${mode}${strategy?`&strategy=${encodeURIComponent(strategy)}`:''}`,
-        { method: "POST", headers: { "Idempotency-Key": crypto.randomUUID() } },
+        { method: "POST", signal: AbortSignal.timeout(35000), headers: { "Idempotency-Key": crypto.randomUUID() } },
       );
       if(compareEngines){setEngineResults(previous=>({...previous,[mode==="rules"?"rules":"ai"]:result}));}else await onProposal(result);
     } catch (e) {
-      setError((e as Error).message);
+      setError(e instanceof Error && e.name === "TimeoutError"
+        ? "Analysis timed out. Check the decision inbox before trying again. A proposal may have been saved. Approval is still required."
+        : (e as Error).message);
     } finally {
       setPending("");
     }
@@ -296,8 +306,8 @@ export function RiskDialog({
           <p>{risk.evidence.detail || "No additional detail was included in this evidence record."}</p>
           <p className="evidence-provenance-help">{evidenceOriginDescription(risk.evidence.origin)}</p>
           <dl>
-            <dt>Source ID</dt>
-            <dd className="mono">{risk.evidence.id}</dd>
+            <dt>Linked work</dt>
+            <dd>{tasks.find(t=>t.id===risk.evidence.task_id)?.title ?? "No available task"}</dd>
             <dt>Recorded</dt>
             <dd>{new Date(risk.evidence.observed_at).toLocaleString()}</dd>
           </dl>
@@ -318,7 +328,7 @@ export function RiskDialog({
               const t = tasks.find((t) => t.id === id);
               return (
                 <div key={id}>
-                  <span>{t?.title ?? id}</span>
+                  <span>{t?.title ?? "Task unavailable"}</span>
                   <small>{t?.key}</small>
                 </div>
               );
@@ -330,7 +340,7 @@ export function RiskDialog({
         </section>
       </div>}
       {stage==='compare'&&<section aria-label="Recovery alternatives">
-        <p>These choices come from plan constraints and reported availability. Compare the tradeoffs, then review one change. AI can explain and select from the same allowed actions.</p>
+        <p>Based on {evidenceOriginLabel(risk.evidence.origin)} · {risk.evidence.title} · {new Date(risk.evidence.observed_at).toLocaleString()}. {risk.stale_evidence ? "Verify this stale signal first." : "Confirm the signal and team availability."} AI can suggest a workaround from allowed actions. Only a lead can approve it. Verify the root cause separately.</p>
         <div className="recovery-method-guide" role="note" aria-label="How the recovery methods differ">
           <div>
             <span className="section-kicker">DETERMINISTIC RECOVERY</span>
@@ -345,7 +355,7 @@ export function RiskDialog({
         </div>
         <label className="engine-compare-toggle"><input type="checkbox" checked={compareEngines} disabled={!!pending||Object.keys(engineResults).length>0} onChange={e=>setCompareEngines(e.target.checked)}/> Compare rule-based and AI proposals side by side</label>
         {compareEngines&&<p className="field-help">Each button creates one separate pending proposal. Nothing is approved automatically. You may review either proposal; approving one can make the other stale.</p>}
-        {compareEngines&&<div className="engine-comparison" aria-label="Engine comparison">{([{key:"rules",label:"Deterministic rules"},{key:"ai",label:aiProviderName}] as const).map(engine=>{const proposal=engineResults[engine.key];return <article className="recovery-option" key={engine.key}><span className="section-kicker">{engine.label}</span>{proposal?<><h3>{proposal.title}</h3><p>{proposal.explanation}</p><span className="source-tag">Pending · plan v{proposal.base_plan_version}</span><ul>{proposal.actions.map((action,i)=><li key={i}><strong>{tasks.find(t=>t.id===action.task_id)?.key??"Task"}</strong> · {action.field.replaceAll("_"," ")}: {String(action.before??"Not assigned")} → {String(action.after)}</li>)}</ul><button className="secondary" disabled={!!pending} onClick={()=>void onProposal(proposal)}>Review {engine.label} proposal<ArrowRight size={16}/></button></>:<p>{engine.key==="rules"?"Select a deterministic option below.":"Run AI analysis to compare its explanation and actions."}</p>}</article>;})}</div>}
+        {compareEngines&&<div className="engine-comparison" aria-label="Engine comparison">{([{key:"rules",label:"Deterministic rules"},{key:"ai",label:aiProviderName}] as const).map(engine=>{const proposal=engineResults[engine.key];return <article className="recovery-option" key={engine.key}><span className="section-kicker">{engine.label}</span>{proposal?<><h3>{proposal.title}</h3><p>{proposal.explanation}</p><span className="source-tag">Pending · plan v{proposal.base_plan_version}</span><ul>{proposal.actions.map((action,i)=><li key={i}><strong>{tasks.find(t=>t.id===action.task_id)?.key??"Task"}</strong> · {action.field.replaceAll("_"," ")}: {describe(action,action.before)} → {describe(action,action.after)}</li>)}</ul><button className="secondary" disabled={!!pending} onClick={()=>void onProposal(proposal)}>Review {engine.label} proposal<ArrowRight size={16}/></button></>:<p>{engine.key==="rules"?"Select a deterministic option below.":"Run AI analysis to compare its explanation and actions."}</p>}</article>;})}</div>}
         <div className="recovery-options">{options.map(option=><article className="recovery-option" key={option.id}><span className="section-kicker">RULE-BASED OPTION</span><h3>{option.title}</h3><p>{option.effect}</p><p className="option-tradeoff"><strong>Tradeoff:</strong> {option.tradeoff}</p>{simulations.filter(s=>s.id===option.id).map(s=><div key={s.id}><p><strong>Simulation:</strong> {s.affected_task_ids.length} unfinished dependent tasks. Source risk is not resolved by this action.</p>{s.capacity.map(c=><p key={c.member_id}>Estimated workload: {c.before_hours}h → {c.after_hours}h; {c.available_hours}h reported available.</p>)}<p className="field-help">No guaranteed delay reduction.</p></div>)}<button className="secondary" aria-label={`Review ${option.title}`} disabled={readOnly||!!pending||Boolean(compareEngines&&engineResults.rules)} onClick={()=>analyze('rules',option.id)}>Review this option<ArrowRight size={16}/></button></article>)}</div>
         {simulations.filter(s=>!s.feasible).map(s=><p className="warning" key={s.id}>{s.title} is unavailable: {s.explanation}</p>)}
         {!options.length&&<p className="warning">No feasible plan change remains for this risk. If this is a demo, start a fresh AI rehearsal from TIC Intelligence. Otherwise refresh evidence or discuss the constraint with your team.</p>}
@@ -416,9 +426,9 @@ export function ProposalDialog({
   function display(action: Action, value: string | number | null) {
     if (value === null) return "Not assigned";
     if (action.field === "reviewer_id" || action.field === "owner_id")
-      return data.members.find((m) => m.id === value)?.name ?? String(value);
+      return data.members.find((m) => m.id === value)?.name ?? "Member unavailable";
     if (action.field === "dependency")
-      return data.tasks.find((t) => t.id === value)?.title ?? String(value);
+      return data.tasks.find((t) => t.id === value)?.title ?? "Task unavailable";
     if (action.field === "position") return `Position ${Number(value) + 1}`;
     if (action.field === "due_at") {
       const date = new Date(String(value));
@@ -467,7 +477,7 @@ export function ProposalDialog({
       <h3 className="risk-title">{proposal.title}</h3>
       <a className="text-link" href={`/decisions/${proposal.id}`}>Open proposal permalink</a>
       <p>{proposal.explanation}</p>
-      {sourceRisk&&<details className="proposal-evidence"><summary>Evidence behind this proposal</summary><p><strong>{sourceRisk.evidence.title}</strong></p><p>{sourceRisk.reason}</p><p>{evidenceOriginLabel(sourceRisk.evidence.origin)} · Recorded {new Date(sourceRisk.evidence.observed_at).toLocaleString()}</p><p>{evidenceOriginDescription(sourceRisk.evidence.origin)}</p><span className="mono">{sourceRisk.id}</span></details>}
+      {sourceRisk&&<details className="proposal-evidence"><summary>Evidence behind this proposal</summary><p><strong>{sourceRisk.evidence.title}</strong></p><p>{sourceRisk.reason}</p><p>{evidenceOriginLabel(sourceRisk.evidence.origin)} · Recorded {new Date(sourceRisk.evidence.observed_at).toLocaleString()}</p><p>{evidenceOriginDescription(sourceRisk.evidence.origin)}</p>{sourceRisk.stale_evidence && <strong>Evidence is stale. Verify the source first.</strong>}</details>}
       {error && (
         <div className="error" role="alert">
           {error}
@@ -505,6 +515,7 @@ export function ProposalDialog({
       <div className="assumptions">
         <h3>Check before applying</h3>
         <ul>
+          {!proposal.assumptions.length && <li>No assumptions recorded. Confirm availability and dependencies with the owners.</li>}
           {proposal.assumptions.map((s, i) => (
             <li key={i}>{s}</li>
           ))}

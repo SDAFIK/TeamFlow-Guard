@@ -36,6 +36,6 @@ export function risksFor(tasks: RiskTask[], edges: Edge[], evidence: EvidenceRec
     const affected = downstream(tasks.map(t => t.id), edges, task.id).filter(id => tasks.find(t => t.id === id)?.status !== "done");
     const source=trackedBranch&&(e.kind==='ci_failure'||(e.kind==='review_delay'&&e.payload.ingestion==='github-review-reconciliation'))?{...e,payload:{...e.payload,tracked_branch:trackedBranch}}:e;
     const finding = detectRisk(source, task, affected.length, members.find(m => m.id === task.owner_id), now, threshold);
-    return [{ id: e.id, severity: finding?.severity ?? "low", reason: finding?.reason ?? (e.payload.review_status==="unknown_history" ? "Review history is uncertain; refresh GitHub evidence before acting." : "This source no longer meets the risk rule."), affected_task_ids: affected, active: Boolean(finding), evidence: e, stale_evidence: now.getTime() - Date.parse(e.observed_at) > 72 * 3_600_000 }];
+    return [{ id: e.id, severity: finding?.severity ?? "low", reason: finding?.reason ?? (e.payload.review_status==="unknown_history" ? "Review history is uncertain; refresh GitHub evidence before acting." : "This source no longer meets the risk rule."), affected_task_ids: affected, ...(e.payload.review_status === "unknown_history" ? { uncertain_history: true } : {}), active: Boolean(finding), evidence: e, stale_evidence: now.getTime() - Date.parse(e.observed_at) > 72 * 3_600_000 }];
   }).sort((a, b) => Number(b.active) - Number(a.active));
 }

@@ -10,7 +10,7 @@ describe("recovery comparison view model",()=>{
  });
  it("flags version mismatch and changed base value without claiming server validation",()=>{
   const result=compareRecovery(tasks,edges,[action("priority","low","critical")],4,5);
-  expect(result.versionMismatch).toBe(true);expect(result.items[0].matchesCurrent).toBe(false);expect(result.needsReview).toBe(true);
+  expect(result.items[0].current).toBe("high");expect(result.versionMismatch).toBe(true);expect(result.items[0].matchesCurrent).toBe(false);expect(result.needsReview).toBe(true);
  });
  it("highlights dependency proposals and already saved edges",()=>{
   const result=compareRecovery(tasks,edges,[action("dependency",null,"a","b")],4,4);

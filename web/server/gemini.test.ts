@@ -16,3 +16,9 @@ it('fails closed on invented evidence',async()=>{mocks.generateContent.mockResol
 it('sanitizes timeout and network failures',async()=>{mocks.generateContent.mockRejectedValue(new Error('provider secret detail'));await expect(generate({},[id],1)).rejects.toMatchObject({status:503,message:'No safe Gemini proposal is available. Retry or use a rule-based suggestion.'});});
 it('distinguishes provider overload from unsafe generated output',async()=>{mocks.generateContent.mockRejectedValue({status:503,message:'private provider detail'});await expect(generate({},[id],1)).rejects.toMatchObject({status:503,message:'Gemini is temporarily unavailable or busy. Retry shortly, or use a rule-based suggestion.'});});
 it.each([401,403,404,400])('reports configuration failure %s without exposing provider details',async status=>{mocks.generateContent.mockRejectedValue({status,message:'private provider detail'});await expect(generate({},[id],1)).rejects.toMatchObject({status:503});await expect(generate({},[id],1)).rejects.not.toHaveProperty('message','private provider detail');});
+
+it.each([{status:504},{name:"AbortError"},{name:"TimeoutError"}])("makes timeout recovery explicit", async failure => {
+  mocks.generateContent.mockRejectedValue(failure);
+  await expect(generate({}, [id], 1)).rejects.toMatchObject({status:503, message:expect.stringContaining("timed out")});
+  expect(mocks.generateContent).toHaveBeenCalledTimes(1);
+});
